@@ -22,7 +22,8 @@ create table shop.einstellungen (
   -- Shop pausiert, pause_bis null = bis das Team wieder öffnet
   pause_an boolean not null default false,
   pause_text text not null default '' check (length(pause_text) <= 200),
-  pause_bis date
+  pause_bis date,
+  geheim bytea not null default extensions.gen_random_bytes(32)   -- Schlüssel für shop.wer(), verlässt die Datenbank nie
 );
 insert into shop.einstellungen default values;
 
@@ -76,13 +77,14 @@ create table shop.wuensche (
   id uuid primary key default gen_random_uuid(),
   text text not null check (length(text) between 2 and 60),
   frei boolean not null default false,
-  von bytea,                         -- Hash aus Name und Klasse, siehe shop.wer()
+  von bytea,                         -- Prüfwert aus Name und Klasse, siehe shop.wer(), nach 180 Tagen gelöscht
   erstellt timestamptz not null default now()
 );
 create unique index on shop.wuensche (lower(text));
 create table shop.stimmen (
   wunsch uuid not null references shop.wuensche on delete cascade,
   wer bytea not null,
+  erstellt timestamptz not null default now(),
   primary key (wunsch, wer)
 );
 
@@ -205,10 +207,13 @@ begin
   return s;
 end $$;
 
--- Läuft jede Nacht (unten) und bei jeder Anmeldung: abgelaufene Anmeldungen und alte Bestellungen löschen
+-- Läuft jede Nacht (unten) und bei jeder Anmeldung. Die Fristen stehen auch in datenschutz.html, dort mit ändern.
 create function shop.aufraeumen() returns void language sql volatile set search_path = '' as $$
   delete from shop.bestellungen where datum < shop.jetzt()::date - (select loeschen_nach_tagen from shop.einstellungen);
   delete from shop.sitzungen where gueltig_bis < now();
+  delete from shop.stimmen where erstellt < now() - interval '180 days';
+  update shop.wuensche set von = null where von is not null and erstellt < now() - interval '180 days';
+  delete from shop.verlauf where wann < now() - interval '90 days';
 $$;
 
 create function shop.neue_sitzung(p_person uuid, p_name text, p_klasse text, p_dauer interval) returns text
@@ -282,8 +287,10 @@ language sql stable set search_path = '' as $$
   select case when p.inhalt is null then p.cent else (select sum(shop.preis(t))::int from shop.produkte t where t.id = any(p.inhalt)) end
 $$;
 
+-- Prüfwert statt Name, damit niemand doppelt abstimmt. Mit Schlüssel, sonst ließen sich Namen einfach durchprobieren.
 create function shop.wer(s shop.sitzungen) returns bytea
-language sql immutable set search_path = '' as $$ select sha256(convert_to(lower(s.name || '|' || s.klasse), 'UTF8')) $$;
+language sql stable set search_path = '' as $$
+  select extensions.hmac(convert_to(lower(s.name || '|' || s.klasse), 'UTF8'), (select geheim from shop.einstellungen), 'sha256') $$;
 
 -- Wer hat zuletzt etwas nicht abgeholt, und bis wann ist er gesperrt? Termine, die ausgefallen sind, zählen nicht.
 create function shop.nicht_abgeholt() returns table (name text, klasse text, anzahl int, bis date)
@@ -453,14 +460,14 @@ begin
     raise exception 'Du hast schon 3 Wünsche eingereicht. Warte, bis das Team sie angesehen hat.'; end if;
   insert into shop.wuensche (text, von) values (t, ich) on conflict do nothing returning id into i;
   if i is null then raise exception 'Diesen Wunsch gibt es schon.'; end if;
-  insert into shop.stimmen values (i, ich);
+  insert into shop.stimmen (wunsch, wer) values (i, ich);
 end $$;
 
 create function public.shop_stimme(p_token text, p_id uuid, p_an boolean) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 declare ich bytea := shop.wer(shop.gast(p_token));
 begin
-  if p_an then insert into shop.stimmen select id, ich from shop.wuensche where id = p_id and frei on conflict do nothing;
+  if p_an then insert into shop.stimmen (wunsch, wer) select id, ich from shop.wuensche where id = p_id and frei on conflict do nothing;
   else delete from shop.stimmen where wunsch = p_id and wer = ich; end if;
 end $$;
 

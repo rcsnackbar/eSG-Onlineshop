@@ -5,8 +5,9 @@ export const CONFIG = {
   SUPABASE_URL: "https://piqjskdiwacaaragdake.supabase.co",
   SUPABASE_KEY: "sb_publishable_cJ6CAVUACx9H3HmzSXc47g_jrNZmBrb",
 
-  // Formspree-Formular: Mail ans Team bei neuer Bestellung (ohne Namen und Klasse). Leer = aus.
-  FORMSPREE_ID: "mvkznoep",
+  // Formspree-Formular: Mail ans Team bei neuer Bestellung (ohne Namen und Klasse). Leer = aus, war "mvkznoep".
+  // Aus wegen Datenschutz: US-Dienst, erfährt die IP-Adresse der Schüler. datenschutz.html passt sich von selbst an.
+  FORMSPREE_ID: "",
 
   // Bestellwert in Cent. In der Datenbank steht derselbe Wert in shop.einstellungen.
   MIN_CENT: 100,

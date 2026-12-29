@@ -42,7 +42,8 @@
         <select id="kl"><option value="">Wählen</option></select></div>
       <button class="btn voll">Shop betreten</button>
       <p class="fehler" id="e-login" role="alert"></p>
-      <p class="klein-text">Bestell bitte nur unter deinem eigenen Namen. Bezahlt wird bei der Abholung.</p>
+      <p class="klein-text">Name und Klasse braucht das Team, um dir deine Tüte zu geben. Deine Bestellung wird 60 Tage nach dem Abholtag gelöscht. <a href="datenschutz.html">Mehr zum Datenschutz</a></p>
+      <p class="klein-text">Bestell bitte nur unter deinem eigenen Namen.</p>
     </form></div></section>
 
   <section id="v-shop" class="hidden">
@@ -88,7 +89,8 @@
           <p class="klein-text" style="margin-bottom:16px">Das Team schreibt Name und Nachricht auf die Tüte. Du holst sie ab, bezahlst und verschenkst sie selbst.</p></div></div>
         <div id="mailBox" class="hidden"><label for="mail">E-Mail für die Bestätigung (freiwillig)</label><input id="mail" type="email" autocomplete="email" maxlength="120" placeholder="name@beispiel.de">
           <p class="klein-text" style="margin:-6px 0 16px">Mails werden noch nicht verschickt. Nach dem Bestellen siehst du eine Vorschau.</p></div>
-        <button class="btn voll" id="go">Verbindlich bestellen</button>
+        <button class="btn voll" id="go">Jetzt reservieren</button>
+        <p class="klein-text" style="margin-top:12px">Du kaufst erst, wenn du im Bistro bezahlst.</p>
         <p class="fehler" id="e-best" role="alert"></p>
         <p class="klein-text" id="schluss2"></p>
       </form></div>
@@ -99,12 +101,12 @@
     <div class="ticket" id="ticket"></div>
     <div class="card hidden" id="mailVor"></div>
     <div class="akt" style="justify-content:center;margin-top:28px">
-      <button class="btn" id="pdf">Bestellbestätigung (PDF)</button>
+      <button class="btn" id="pdf">Bestätigung (PDF)</button>
       <button class="btn ghost" id="nochmal">Zurück zum Shop</button></div>
   </section>
 </main>
 
-<footer><span>© 2026 RC Snackbar eSG – Raiffeisen-Campus Dernbach</span><span class="akt" style="gap:16px"><a class="link" href="team.html">Teambereich</a><button class="link" id="erklAuf">So funktioniert’s</button><button class="link" id="appAuf">Als App speichern</button><button class="link" id="agbAuf">AGB, Datenschutz &amp; Rechtliches</button></span></footer>
+<footer><span>© 2026 RC Snackbar eSG – Raiffeisen-Campus Dernbach</span><span class="akt" style="gap:16px"><a class="link" href="team.html">Teambereich</a><button class="link" id="erklAuf">So funktioniert’s</button><button class="link" id="appAuf">Als App speichern</button><button class="link" id="agbAuf">AGB</button><a class="link" href="datenschutz.html">Datenschutz</a><a class="link" href="impressum.html">Impressum</a></span></footer>
 <div class="toast" id="toast" role="status"></div>
 
 <dialog id="konto" aria-labelledby="kontoT">
@@ -133,15 +135,15 @@
 </dialog>
 
 <dialog id="agb" aria-labelledby="agbT">
-  <h2 id="agbT">AGB &amp; Rechtliche Hinweise</h2>
+  <h2 id="agbT">AGB</h2>
   <p><b>RC Snackbar eSG</b> – Schülergenossenschaft am Raiffeisen-Campus Gymnasium Dernbach, Burgweg 21–23, 56428 Dernbach. Kontakt: rc-snackbar-esg@raiffeisen-campus.de</p>
-  <h3>§ 1 Verbindlichkeit</h3><p>Jede abgeschickte Bestellung ist verbindlich. Bis zum Bestellschluss kannst du sie im Shop stornieren. Bezahlt wird bei der Abholung.</p>
+  <h3>§ 1 Reservieren und kaufen</h3><p>Mit einer Bestellung im Shop reservierst du Snacks zum angezeigten Preis. Der Kaufvertrag kommt erst zustande, wenn du sie im Bistro abholst und bezahlst. Bis zum Bestellschluss kannst du im Shop stornieren.</p>
   <h3>§ 2 Namensangabe</h3><p>Bestelle nur unter deinem eigenen Vor- und Nachnamen. Falsche Namen gelten als Täuschungsversuch.</p>
   <h3>§ 3 Täuschungsversuche</h3><p>Fremde Namen, gefälschte Bestätigungen und versuchter Betrug werden der Schulleitung gemeldet und führen zum dauerhaften Ausschluss.</p>
-  <h3>§ 4 Abholung</h3><p>Nenn beim Abholen deinen Namen und deine Klasse. Das Team kann zusätzlich die Bestellbestätigung (PDF) oder den Schülerausweis verlangen.</p>
+  <h3>§ 4 Abholung</h3><p>Nenn beim Abholen deinen Namen und deine Klasse. Das Team kann zusätzlich die Bestätigung (PDF) oder den Schülerausweis verlangen.</p>
   <h3>§ 5 Nicht abgeholt</h3><p>Wer innerhalb von 60 Tagen zwei Bestellungen nicht abholt, kann 14 Tage lang nichts bestellen. Das Team kann die Sperre aufheben, zum Beispiel wenn du krank warst.</p>
   <h3>Allergene</h3><p>Die Angaben sind bei Herstellern und Händlern nachgeschlagen oder vom Team mit der Packung verglichen. Was zutrifft, steht beim Artikel. Vegan und halal markieren wir nur, wenn es ausdrücklich belegt ist. Steht bei einem Artikel „noch nicht geprüft“, wissen wir nicht, was er enthält. Verbindlich ist immer die Packung.</p>
-  <h3>Datenschutz</h3><p>Gespeichert werden Name, Klasse und deine Bestellungen<span class="nur-geschenk hidden">, bei Geschenken auch, für wen sie sind und deine Nachricht</span>. Das braucht das Team, um deine Bestellung zu packen und auszugeben. Sehen können sie nur du auf diesem Gerät und das Team. Die Daten liegen in einer Datenbank in Frankfurt (Anbieter: Supabase). 60 Tage nach dem Abholtermin wird die Bestellung gelöscht. Das Team hebt nur auf, was wann zu welchem Preis verkauft wurde, ohne Namen. Bei Wünschen und Stimmen wird statt deines Namens nur ein Prüfwert gespeichert, damit niemand doppelt abstimmt. Damit du angemeldet bleibst, merkt sich dein Browser deine Anmeldung und bis zum Abmelden den letzten Stand deiner Bestellungen. Bilder und Seiten des Shops hebt er auf, damit alles schneller lädt.</p>
+  <p style="margin-top:12px"><a class="link" href="datenschutz.html">Datenschutz</a> · <a class="link" href="impressum.html">Impressum</a></p>
   <button class="btn voll" style="margin-top:18px" id="agbZu">Schließen</button>
 </dialog>
 </body>

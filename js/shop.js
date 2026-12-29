@@ -378,7 +378,7 @@ $("f-best").addEventListener("submit", async e => {
       if (!x.code) console.error(x);
       if (x.code?.startsWith("P0")) { await laden().catch(() => {}); zeichneKasse(); }
     }
-  } finally { go.disabled = false; go.removeAttribute("aria-busy"); go.textContent = "Verbindlich bestellen"; }
+  } finally { go.disabled = false; go.removeAttribute("aria-busy"); go.textContent = "Jetzt reservieren"; }
 });
 
 /* Mail ans Team über Formspree. Ohne Namen und Klasse, die stehen nur im Teambereich. */
@@ -392,9 +392,9 @@ function benachrichtigen(b) {
 
 function ticket(b) {
   const drin = b.positionen.flatMap(x => x.inhalt ?? [x]).map(x => produkte.find(p => p.id === x.id));
-  $("fertig").innerHTML = `${tuete3d(drin)}<h2>Bestellt!</h2><div class="bring">Bring <b>${eur(b.summe_cent)}</b> mit</div><p>Kartenzahlung geht auch. Nenn beim Abholen deinen Namen und deine Klasse.</p>`;
+  $("fertig").innerHTML = `${tuete3d(drin)}<h2>Reserviert!</h2><div class="bring">Bring <b>${eur(b.summe_cent)}</b> mit</div><p>Kartenzahlung geht auch. Nenn beim Abholen deinen Namen und deine Klasse.</p>`;
   konfetti($("fertig"));
-  $("ticket").innerHTML = `<h3>RC SNACKBAR eSG</h3><div style="text-align:center;font-size:.8rem">Bestellbestätigung</div><hr>
+  $("ticket").innerHTML = `<h3>RC SNACKBAR eSG</h3><div style="text-align:center;font-size:.8rem">Reservierung</div><hr>
     <div style="font-size:.85rem;line-height:1.5"><b>${esc(b.name)} (${esc(b.klasse)})</b><br>Abholung im Bistro:<br><b>${esc(tagName(b.datum))}<br>${b.pause}. Pause, ${PAUSEN[b.pause].von} Uhr</b>${b.geschenk ? `<br>Geschenk für: <b>${esc(b.geschenk.fuer)}</b>` : ""}</div><hr>
     ${b.positionen.map(p => `<div class="row" style="font-size:.85rem"><span>${p.menge}x ${esc(p.name)}</span><span style="white-space:nowrap">${eur(p.menge * p.cent)}</span></div>`).join("")}<hr>
     <div class="row"><b>GESAMT</b><b>${eur(b.summe_cent)}</b></div><hr>

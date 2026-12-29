@@ -210,6 +210,15 @@ test("Datenbank", { skip }, async t => {
     scheitert(() => ruf("wunsch", lea, "A4"), /schon 3/);
     ruf("wunsch_loeschen", sTim, w.id); scheitert(() => ruf("team_wuensche", lea), /neu an/);
   });
+  await t.test("Aufräumen: Prüfwerte nach 180 Tagen, Verlauf nach 90, Prüfwert ohne Schlüssel nicht erratbar", () => {
+    const eva = ruf("anmelden", "Eva Echt", "7b").token; ruf("wunsch", eva, "Brezeln");
+    assert.equal(sql("select count(*) from shop.stimmen where wer = sha256('eva echt|7b')"), "0");
+    sql("update shop.stimmen set erstellt = now() - interval '179 days'; update shop.wuensche set erstellt = now() - interval '179 days'; select shop.aufraeumen()");
+    assert.equal(ruf("wuensche", eva)[0].meine, true);
+    sql("update shop.stimmen set erstellt = now() - interval '181 days'; update shop.wuensche set erstellt = now() - interval '181 days'; insert into shop.verlauf (wann, wer, art, produkt, name) values (now() - interval '91 days', 'Alt', 'neu', 'x', 'X'); select shop.aufraeumen()");
+    assert.equal(sql("select count(*) from shop.stimmen"), "0"); assert.equal(sql("select count(*) from shop.wuensche where von is not null"), "0");
+    assert.equal(sql("select count(*) from shop.wuensche where text = 'Brezeln'"), "1"); assert.equal(sql("select count(*) from shop.verlauf where wer = 'Alt'"), "0");
+  });
   await t.test("Nicht abgeholt: Sperre ab 2, aufheben, Ausfall zählt nicht, Auswertung ohne Namen", () => {
     ruf("grenze", sTim, 50);   // hier geht es nicht um volle Pausen
     const max = ruf("anmelden", "Max Muster", "7a").token, tag = n => `current_date - ${n}`;
