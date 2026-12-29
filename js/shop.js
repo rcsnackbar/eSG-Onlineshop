@@ -1,8 +1,8 @@
 import { CONFIG, TESTBETRIEB } from "./config.js";
 import { jetztLokal, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, PACKUNGSBILD } from "./sortiment.js";
-import { ruf, sitzung } from "./daten.js";
-import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, ersterBesuch, eur, frage, frei, gruppiere, klein, kopf, meldung, mitKnopf, ohneDoppelte, quelle, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
+import { merk, ruf, sitzung } from "./daten.js";
+import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, ersterBesuch, eur, frage, frei, gruppiere, klein, kopf, meldung, mitKnopf, nacheinander, ohneDoppelte, quelle, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
 import { bewege, fliege, klappeWeg, konfetti, tropfen } from "./fluessig.js";
 import { buehne, naechste, nurAnmeldung } from "./anmeldung.js";
 import { allergenFenster, allergenKnopf } from "./allergene.js";
@@ -25,7 +25,12 @@ const summe = () => imKorb().reduce((s, p) => s + p.cent * korb[p.id], 0);
 
 /* ---------- Laden ---------- */
 async function laden() {
-  const s = await ruf("start");
+  const s = await ruf("start"); merk.setzen("start", s);
+  uebernimm(s);
+}
+/* Der gemerkte Stand gilt nur, solange sein Bestellschluss nicht vorbei ist. Vor der Kasse wird immer frisch geladen, und Preise prüft die Datenbank. */
+const gemerkt = () => { const s = merk.lesen("start"); return s?.fenster?.schluss > jetztLokal() ? s : null; };
+function uebernimm(s) {
   ({ produkte, fenster, tipp, pause, schliessungen } = s);
   verknuepfe(produkte);
   if (kuerzen()) { bestellId = null; meldung("Dein Warenkorb wurde angepasst, weil etwas nicht mehr da ist."); }
@@ -49,7 +54,9 @@ function kuerzen() {
   return neu;
 }
 async function ladeMeine(antwort = ruf("meine")) {
-  const { bestellungen: alle, gesperrt_bis } = await antwort;
+  const a = await antwort; merk.setzen("meine", a); zeichneMeine(a);
+}
+function zeichneMeine({ bestellungen: alle, gesperrt_bis }) {
   bestellungen = alle;
   gesperrt = gesperrt_bis;
   $("gesperrt").classList.toggle("hidden", !gesperrt);
@@ -100,15 +107,32 @@ async function betreten() {
   kopf();
   const platz = $("laedt").classList.contains("hidden") ? null : $("laedt");   // graue Platzhalter in der Form des Shops, bis er da ist
   if (platz) platz.innerHTML = `<span class="nur-vorlesen">Der Shop wird geladen …</span><div class="platz" aria-hidden="true"><i class="ph1"></i><i class="ph3"></i><div class="grid">${"<i></i>".repeat(8)}</div></div>`;
-  try {
-    const meine = ruf("meine"); meine.catch(() => {});   // gleichzeitig anfragen, das spart bei schlechtem Netz einen Umlauf
-    await laden(); await ladeMeine(meine); zeichneSumme(); zeige("v-shop"); tropfen($("chips")).nach();
+  const zeigen = () => {
+    zeichneSumme(); zeige("v-shop"); tropfen($("chips")).nach();
     if (platz) bewege($("v-shop"), [{ opacity: .3 }, { opacity: 1 }], 220);
     if (ersterBesuch("shop")) $("erkl").showModal();
+  };
+  const alt = gemerkt();   // letzter Stand auf diesem Gerät: gleich zeigen, im Hintergrund auffrischen
+  if (alt) { uebernimm(alt); const m = merk.lesen("meine"); if (m) zeichneMeine(m); zeigen(); }
+  await auffrischen(alt ? null : zeigen);
+}
+/* zeigen = null: Der Shop ist schon zu sehen */
+async function auffrischen(zeigen, still = false) {
+  const wer = sitzung.lesen()?.token, nochDa = () => sitzung.lesen()?.token === wer;   // hat sich inzwischen jemand anderes angemeldet?
+  try {
+    const meine = ruf("meine"); meine.catch(() => {});   // gleichzeitig anfragen, das spart bei schlechtem Netz einen Umlauf
+    await laden(); await meine; if (!nochDa()) return;
+    await ladeMeine(meine); zeigen ? zeigen() : zeichneSumme();
     ladeWuensche().catch(() => { $("wuensche").innerHTML = '<p class="klein-text">Die Vorschläge konnten gerade nicht geladen werden.</p>'; });
   }
   catch (e) {
+    if (!nochDa()) return;
     if (e.code === "P0401") { sitzung.setzen(null); kopf(); zeige("v-login"); }
+    else if (!zeigen) {
+      if (!e.code) return console.error(e);
+      if (!still) meldung("Keine Verbindung. Du siehst den letzten Stand.");
+      setTimeout(() => { if (nochDa()) auffrischen(null, true); }, 10000);
+    }
     else { zeige("v-login"); $("e-login").textContent = e.code ? e.message : "Der Shop konnte nicht geladen werden."; if (!e.code) console.error(e); }
   }
 }
@@ -238,7 +262,7 @@ $("v-shop").addEventListener("click", async e => {
     bewege($("tot"), [{ transform: "scale(1.18)" }, { transform: "none" }]);
   }
   if (t.id === "wieder") nochmal(t);
-  if (t.dataset.w) mitKnopf(t, async () => { await ruf("stimme", { p_id: t.dataset.w, p_an: t.getAttribute("aria-pressed") !== "true" }); await ladeWuensche(); const neu = $("wuensche").querySelector(`[data-w="${t.dataset.w}"]`); neu?.focus(); if (neu?.getAttribute("aria-pressed") === "true") bewege(neu.querySelector(".voll"), [{ transform: "scale(0)" }, { transform: "scale(1.25)", offset: .6 }, { transform: "none" }], 420); });
+  if (t.dataset.w) stimme(t.dataset.w);
   if (t.dataset.konto) kontoAuf(t.dataset.konto);
 });
 document.addEventListener("error", e => { if (e.target.matches?.(".img img")) e.target.outerHTML = BILD_FEHLT; }, true);
@@ -268,9 +292,23 @@ $("filter").addEventListener("change", e => {
 
 /* ---------- Wünsche ---------- */
 const HERZ = '<svg class="herz" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C5 15.6 2.8 12.3 2.8 8.7 2.8 5.9 4.9 4 7.3 4 9.3 4 11 5.1 12 7c1-1.9 2.7-3 4.7-3 2.400 0 4.500 1.9 4.500 4.7 0 3.600-2.200 6.9-9.200 11.8z"/><path class="voll" d="M12 20.5C5 15.6 2.8 12.3 2.8 8.7 2.8 5.9 4.9 4 7.3 4 9.3 4 11 5.1 12 7c1-1.9 2.7-3 4.7-3 2.400 0 4.500 1.9 4.500 4.7 0 3.600-2.200 6.9-9.200 11.8z"/></svg>';
-async function ladeWuensche() {
-  const liste = await ruf("wuensche");
-  $("wuensche").innerHTML = liste.map(w => `<div class="best"><div><b>${esc(w.text)}</b>${w.frei ? "" : '<br><span class="klein-text">Wartet auf das Team, nur du siehst das.</span>'}</div>
+let wunschListe = [];
+async function ladeWuensche() { wunschListe = await ruf("wuensche"); zeichneWuensche(); }
+/* Das Herz füllt sich sofort. Klappt das Speichern nicht, springt es auf den letzten gespeicherten Stand zurück. */
+function stimme(id) {
+  const w = wunschListe.find(x => x.id === id), an = !w.meine;
+  w.sicher ??= { meine: w.meine, stimmen: w.stimmen };
+  Object.assign(w, { meine: an, stimmen: w.stimmen + (an ? 1 : -1) });
+  const neu = { meine: w.meine, stimmen: w.stimmen };
+  zeichneWuensche();
+  const k = $("wuensche").querySelector(`[data-w="${id}"]`); k.focus();
+  if (an) bewege(k.querySelector(".voll"), [{ transform: "scale(0)" }, { transform: "scale(1.25)", offset: .6 }, { transform: "none" }], 320);
+  nacheinander(id, () => ruf("stimme", { p_id: id, p_an: an })).then(() => { w.sicher = neu; }, () => {
+    Object.assign(w, w.sicher); zeichneWuensche(); meldung("Deine Stimme wurde nicht gespeichert. Versuch es noch einmal.");
+  });
+}
+function zeichneWuensche() {
+  $("wuensche").innerHTML = wunschListe.map(w => `<div class="best"><div><b>${esc(w.text)}</b>${w.frei ? "" : '<br><span class="klein-text">Wartet auf das Team, nur du siehst das.</span>'}</div>
     ${w.frei ? `<button class="chip" data-w="${w.id}" aria-pressed="${w.meine}" aria-label="${esc(w.text)}: ${w.meine ? "Stimme zurücknehmen" : "dafür stimmen"}, ${w.stimmen} Stimmen">${HERZ}Will ich auch · ${w.stimmen}</button>` : ""}</div>`).join("")
     || '<p class="klein-text">Noch keine Vorschläge. Mach den ersten!</p>';
 }
@@ -329,6 +367,7 @@ $("f-best").addEventListener("submit", async e => {
       p_datum: datum, p_pause: +pause, p_summe: summe(), p_geschenk,
     });
     benachrichtigen(letzte);
+    merk.setzen("meine", { bestellungen: [letzte, ...bestellungen], gesperrt_bis: gesperrt });
     korb = {}; zeit = ""; bestellId = null; suchwort = $("suche").value = "";
     $("g-an").checked = false; $("g-fuer").value = $("g-text").value = ""; $("geschenk").classList.add("hidden");
     ticket(letzte); mailVorschau(letzte, mail); zeige("v-done");
@@ -378,7 +417,7 @@ $("nochmal").onclick = betreten;
 async function anmeldeseite() {
   if ($("buehne").children.length) return;
   buehne($("buehne"), { name: $("nm"), klasse: $("kl") }, { name: "Dein Name", klasse: "Klasse" });
-  try { const s = await ruf("start"); $("wann").textContent = naechste(s.fenster, s.pause); } catch { /* geht auch ohne */ }
+  try { const s = await ruf("start"); merk.setzen("start", s); $("wann").textContent = naechste(s.fenster, s.pause); } catch { /* geht auch ohne */ }
 }
 CONFIG.KLASSEN.forEach(k => $("kl").add(new Option(k, k)));
 $("f-login").addEventListener("submit", async e => {

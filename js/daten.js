@@ -3,9 +3,15 @@ import { CONFIG, TESTBETRIEB } from "./config.js";
 
 // Shop und Teambereich haben getrennte Anmeldungen (<html data-bereich="team">)
 const SCHLUESSEL = document.documentElement.dataset.bereich === "team" ? "rc-snackbar-team" : "rc-snackbar-sitzung";
+/* Kleiner Zwischenspeicher auf dem Gerät: der letzte Stand ist sofort da, während der neue lädt */
+export const merk = {
+  lesen(k) { try { return JSON.parse(localStorage.getItem(`rc-snackbar-merk1-${k}`)); } catch { return null; } },
+  setzen(k, w) { if (TESTBETRIEB) return; try { localStorage.setItem(`rc-snackbar-merk1-${k}`, JSON.stringify(w)); } catch { /* voll oder privater Modus */ } },
+  weg(k) { try { localStorage.removeItem(`rc-snackbar-merk1-${k}`); } catch { /* egal */ } },
+};
 export const sitzung = {
   lesen() { try { return JSON.parse(localStorage.getItem(SCHLUESSEL)); } catch { return null; } },
-  setzen(s) { try { s ? localStorage.setItem(SCHLUESSEL, JSON.stringify(s)) : localStorage.removeItem(SCHLUESSEL); } catch { /* privater Modus */ } },
+  setzen(s) { merk.weg("meine"); try { s ? localStorage.setItem(SCHLUESSEL, JSON.stringify(s)) : localStorage.removeItem(SCHLUESSEL); } catch { /* privater Modus */ } },
 };
 
 export class Fehler extends Error {
@@ -20,6 +26,7 @@ async function datenbank(name, args) {
       headers: { "Content-Type": "application/json", apikey: CONFIG.SUPABASE_KEY },
       body: JSON.stringify(args),
       signal: AbortSignal.timeout(15000),
+      keepalive: name === "status" || name === "stimme",   // kommt auch an, wenn die Seite gleich danach zugeht
     });
   } catch {
     throw new Fehler("Keine Verbindung. Prüfe dein Internet und versuch es noch einmal.", "netz");

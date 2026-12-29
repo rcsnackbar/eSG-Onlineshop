@@ -46,6 +46,13 @@ export function meldung(text) {
   clearTimeout(uhr); uhr = setTimeout(() => t.classList.remove("an"), 4500);
 }
 
+/* Aufrufe zu derselben Sache nacheinander schicken, damit schnelles Hin und Her in der richtigen Reihenfolge ankommt */
+const reihen = new Map();
+export function nacheinander(id, f) {
+  const p = (reihen.get(id) ?? Promise.resolve()).catch(() => {}).then(f);
+  reihen.set(id, p); return p;
+}
+
 /* Rückfrage als eigener Dialog. true = bestätigt */
 export function frage(text, ja) {
   const d = document.createElement("dialog");

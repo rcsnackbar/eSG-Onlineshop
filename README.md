@@ -47,6 +47,8 @@ Schülerinnen und Schüler geben nur Name und Klasse ein. Das wird nicht geprüf
 
 Bilder sind zusammen rund 0,5 MB groß. Oben Sichtbares und die zuletzt bestellten Artikel laden zuerst, der Rest beim Scrollen. Beim zweiten Besuch kommen die Bilder aus dem Speicher des Geräts (`sw.js`).
 
+Der Shop zeigt beim Öffnen sofort den letzten Stand vom Gerät und lädt den neuen dahinter (`merk` in `js/daten.js`). Vor der Kasse wird immer frisch geladen. Das Herz bei Wünschen, die Statusknöpfe und der Schalter „Vorrätig“ reagieren sofort und springen zurück, wenn das Speichern scheitert. **Die Bestellung selbst gilt erst als bestätigt, wenn die Datenbank sie angenommen hat.** Der Teambereich fragt alle 20 Sekunden nur die Bestellungen ab, alles andere alle 2 Minuten. Zusätzliche Datenbank-Indizes sind gemessen und bringen bei dieser Größe nichts.
+
 **Bildrechte:** Die Produktbilder stammen von Herstellern und Händlern, eine Erlaubnis liegt nicht vor. Vor dem Start klären oder durch eigene Fotos ersetzen. Bei den ja!-Riegeln und Fruchtschnitten zeigt das Bild noch die ganze Packung.
 
 ## Testbetrieb und echter Betrieb

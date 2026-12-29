@@ -5,7 +5,7 @@ import { jetztLokal, KALENDER_BIS, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, stuecke } from "./sortiment.js";
 import { alsCsv, auswertungHtml, beginn, beispielZeilen, ende, ZEITRAEUME } from "./auswertung.js";
 import { ruf, sitzung } from "./daten.js";
-import { $, abmelden, artikel, ersterBesuch, da, datumKurz, datumVoll, esc, eur, frage, frei, gruppiere, klein, kopf, meldung, mitKnopf, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
+import { $, abmelden, artikel, ersterBesuch, da, datumKurz, datumVoll, esc, eur, frage, frei, gruppiere, klein, kopf, meldung, mitKnopf, nacheinander, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
 
 const ich = sitzung.lesen(), admin = ich?.rolle === "admin";
 const REITER = [["packen", "Packen"], ["ausgabe", "Ausgabe"], ["sortiment", "Artikel"], ["bestand", "Bestand"], ["wuensche", "Wünsche"], ["kalender", "Öffnung"], ...(admin ? [["auswertung", "Auswertung"], ["personen", "Team"]] : [])];
@@ -33,9 +33,16 @@ function zaehle(liste, einzeln = false) {
 }
 
 /* ---------- Laden ---------- */
-async function laden() {
-  [best, start, nichtDa, wuensche] = await Promise.all([ruf("team"), ruf("start"), ruf("nicht_abgeholt"), ruf("team_wuensche")]);
-  verknuepfe(start.produkte);
+let lauf = 0, neuester = 0;
+/* kurz: nur Bestellungen, das reicht beim regelmäßigen Nachsehen. Sortiment und Wünsche ändern sich selten. */
+async function laden(kurz = false) {
+  const n = ++lauf;
+  const [b, nd, ...rest] = await Promise.all([ruf("team"), ruf("nicht_abgeholt"), ...(kurz ? [] : [ruf("start"), ruf("team_wuensche"), admin ? ruf("personen") : []])]);
+  if (n > neuester) {   // eine ältere Antwort, die später ankommt, überschreibt nichts
+    neuester = n; best = b; nichtDa = nd;
+    for (const x of best) if (unterwegs.has(x.id)) { x.sicher = x.status; x.status = unterwegs.get(x.id); }
+  }
+  if (!kurz) { [start, wuensche, personen] = rest; verknuepfe(start.produkte); }
   if (admin && reiter === "auswertung") await ladeZeilen();
   if (reiter === "sortiment" && teil === "verlauf") verlauf = await ruf("verlauf");
   for (const id in gehakt) if (!best.some(b => b.id === id && b.status === "neu")) delete gehakt[id];
@@ -46,17 +53,44 @@ async function laden() {
     const b = best.find(b => b.datum === heute.slice(0, 10) && OFFEN.includes(b.status) && !b.entfaellt && jetzt >= min(PAUSEN[b.pause].von) - 10 && jetzt <= min(PAUSEN[b.pause].bis) + 15);
     if (b) { merkePause({ k: schluessel(b), beendet: false }); if (!location.hash && !bekannt) reiter = "ausgabe"; }
   }
-  if (admin) personen = await ruf("personen");
   const neu = best.filter(b => bekannt && !bekannt.has(b.id));
   bekannt = new Set(best.map(b => b.id));
   if (neu.length) meldung(neu.length === 1 ? `Neue Bestellung von ${neu[0].name} (${neu[0].klasse})` : `${neu.length} neue Bestellungen`);
-  $("stand").textContent = `Stand ${jetztLokal().slice(11)} Uhr`;
+  zeigeStand();
 }
+/* ---------- Status sofort zeigen, im Hintergrund speichern ---------- */
+const unterwegs = new Map();   // Bestellung → Status, den die Datenbank noch nicht bestätigt hat
+const zeigeStand = () => { $("stand").textContent = unterwegs.size ? "Wird gespeichert …" : `Stand ${jetztLokal().slice(11)} Uhr`; };
+const warte = ms => new Promise(ok => setTimeout(ok, ms));
+/* Bei schlechtem WLAN noch zweimal versuchen. Derselbe Status zweimal schadet nicht. */
+async function sendeStatus(id, status) {
+  for (const pause of [2000, 5000, 0]) {
+    try { return await ruf("status", { p_id: id, p_status: status }); }
+    catch (e) { if (e.code !== "netz" || !pause) throw e; await warte(pause); }
+  }
+}
+async function setzeStatus(liste, status, text = "") {
+  for (const b of liste) { b.sicher ??= b.status; b.status = status; unterwegs.set(b.id, status); }
+  zeigeStand();
+  const erg = await Promise.allSettled(liste.map(async b => {
+    try { await nacheinander(b.id, () => sendeStatus(b.id, status)); const x = best.find(y => y.id === b.id); if (x) x.sicher = status; }
+    catch (e) { const x = best.find(y => y.id === b.id); if (x && unterwegs.get(b.id) === status) x.status = x.sicher; throw e; }
+    finally { if (unterwegs.get(b.id) === status) unterwegs.delete(b.id); }
+  }));
+  const weg = liste.filter((_, i) => erg[i].status === "rejected"), grund = erg.find(r => r.reason)?.reason;
+  zeigeStand();
+  if (weg.length) { meldung(`Nicht gespeichert: ${weg.map(b => b.name).join(", ")}. ${grund.code ? grund.message : "Lade die Seite neu."}`); if (!grund.code) console.error(grund); nurListen(); }
+  else if (text) meldung(text);
+  if (!unterwegs.size) { try { await laden(true); nurListen(); } catch { /* kommt beim nächsten Nachsehen */ } }
+}
+/* Neu zeichnen, aber niemandem das Formular unter den Fingern weg */
+const nurListen = () => { if (["packen", "ausgabe"].includes(reiter)) zeichne(); };
+addEventListener("beforeunload", e => { if (unterwegs.size) e.preventDefault(); });
 const ladeZeilen = async () => { const h = jetztLokal().slice(0, 10), bis = ende(zeitraumWahl, h); zeilen = (await ruf("auswertung", { p_von: beginn(zeitraumWahl, h) })).filter(z => z.datum <= bis); };
 async function aktion(knopf, f, text) {
   const ok = await mitKnopf(knopf, async () => { await f(); await laden(); });
   if (ok) {
-    if (["st", "wweg", "szu", "erl", "pweg"].some(k => k in knopf.dataset)) await klappeWeg(knopf.closest(".best, .pz"));   // die Zeile verschwindet aus dieser Liste
+    if (["wweg", "szu", "erl", "pweg"].some(k => k in knopf.dataset)) await klappeWeg(knopf.closest(".best, .pz"));   // die Zeile verschwindet aus dieser Liste
     zeichne(); if (text) meldung(text);
   }
   return ok;
@@ -389,7 +423,10 @@ $("main").addEventListener("click", async e => {
     const b = best.find(x => x.id === d.id), fehlt = b.status === "neu" && reiter === "packen" ? ungehakt(b) : [];
     if (fehlt.length && !await frage(`Noch nicht abgehakt: ${fehlt.map(p => `${p.menge}× ${p.name}`).join(", ")}. Trotzdem als gepackt eintragen?`, "Ja, ist gepackt")) return;
   }
-  if (d.st) aktion(t, () => ruf("status", { p_id: d.id, p_status: d.st }));
+  if (d.st) {
+    const b = best.find(x => x.id === d.id); if (b.status === d.st) return;
+    setzeStatus([b], d.st); await klappeWeg(t.closest(".best")); nurListen();
+  }
   else if (d.ab) { merkePause({ k: d.ab, beendet: !best.some(b => schluessel(b) === d.ab && OFFEN.includes(b.status)) }); zeichne(); scrollTo(0, 0); }
   else if (t.id === "ende") { merkePause({ ...pause, beendet: true }); zeichne(); scrollTo(0, 0); }
   else if (t.id === "weiter") { merkePause({ ...pause, beendet: false }); zeichne(); }
@@ -410,7 +447,7 @@ $("main").addEventListener("click", async e => {
   else if (d.aktionweg) aktion(t, () => speichere(produkt(d.aktionweg), { aktion: false, aktion_cent: null }), "Aktion beendet.");
   else if (d.oeffnen !== undefined) aktion(t, () => ruf("pause", { p_an: false, p_text: "", p_bis: null }), "Der Shop ist wieder offen.");
   else if (d.erl) { const p = nichtDa[d.erl]; aktion(t, () => ruf("erlassen", { p_name: p.name, p_klasse: p.klasse }), p.bis ? "Sperre aufgehoben." : "Zählt nicht mehr."); }
-  else if (t.id === "alle-weg") aktion(t, async () => { for (const b of best.filter(b => schluessel(b) === pause.k && OFFEN.includes(b.status))) await ruf("status", { p_id: b.id, p_status: "nicht_abgeholt" }); }, "Eingetragen.");
+  else if (t.id === "alle-weg") { setzeStatus(best.filter(b => schluessel(b) === pause.k && OFFEN.includes(b.status)), "nicht_abgeholt", "Eingetragen."); zeichne(); }
   else if (t.id === "t-weg") aktion(t, () => ruf("tipp", { p_produkt: null, p_cent: null, p_text: "", p_bis: null }), "Beendet.");
   else if (d.wweg) { if (await frage(`„${wuensche.find(w => w.id === d.wweg).text}“ löschen?`, "Löschen")) aktion(t, () => ruf("wunsch_loeschen", { p_id: d.wweg }), "Gelöscht."); }
   else if (d.zr) { zeitraumWahl = d.zr; if (await mitKnopf(t, ladeZeilen)) zeichne(); }
@@ -440,11 +477,14 @@ $("main").addEventListener("change", async e => {
   const v = e.target.dataset.verf;
   if (v) {
     const p = start.produkte.find(x => x.id === v), an = e.target.checked;
-    const ok = await aktion(e.target, async () => {
-      await ruf("verfuegbar", { p_id: v, p_verfuegbar: an });
-      if (an && p.bestand === 0) await ruf("bestand", { p_werte: [{ id: v, bestand: null }] });   // sonst bliebe er wegen 0 Stück ausverkauft
-    }, `${p.name}: ${an ? "wieder bestellbar" : "im Shop ausverkauft"}.`);
-    if (!ok) zeichne();
+    const leer = an && p.bestand === 0;   // sonst bliebe er wegen 0 Stück ausverkauft
+    p.sicher ??= { verfuegbar: p.verfuegbar, bestand: p.bestand };
+    p.verfuegbar = an; if (leer) p.bestand = null;
+    const neu = { verfuegbar: p.verfuegbar, bestand: p.bestand };
+    zeichne();   // der Schalter gilt sofort, gespeichert wird dahinter
+    nacheinander(v, () => Promise.all([ruf("verfuegbar", { p_id: v, p_verfuegbar: an }), leer && ruf("bestand", { p_werte: [{ id: v, bestand: null }] })]))
+      .then(() => { p.sicher = neu; meldung(`${p.name}: ${an ? "wieder bestellbar" : "im Shop ausverkauft"}.`); },
+        x => { Object.assign(p, p.sicher); if (reiter === "sortiment") zeichne(); meldung(`Nicht gespeichert: ${p.name}. ${x.code ? x.message : "Lade die Seite neu."}`); });
     $("main").querySelector(`[data-verf="${CSS.escape(v)}"]`)?.focus({ preventScroll: true });
     return;
   }
@@ -545,9 +585,10 @@ async function los() {
     return login(e.code ? e.message : "Der Teambereich konnte nicht geladen werden.");
   }
   // Alle 20 Sekunden nachsehen, aber niemandem das Formular unter den Fingern neu zeichnen
+  let mal = 0;
   setInterval(async () => {
     if (document.hidden || !["packen", "ausgabe"].includes(reiter)) return;
-    try { await laden(); zeichne(); } catch { $("stand").textContent = "Keine Verbindung, versuche es weiter …"; }
+    try { await laden(++mal % 6 > 0); nurListen(); } catch { $("stand").textContent = "Keine Verbindung, versuche es weiter …"; }
   }, 20000);
 }
 los();
