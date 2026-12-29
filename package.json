@@ -1,0 +1,6 @@
+{
+  "name": "esg-onlineshop",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

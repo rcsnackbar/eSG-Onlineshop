@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#1B2B4C">
+<meta name="robots" content="noindex">
+<title>Teambereich – RC Snackbar eSG</title>
+<link rel="icon" href="bilder/esg_logo.png">
+<link rel="stylesheet" href="css/shop.css">
+<script type="module" src="js/team.js"></script>
+</head>
+<body>
+<div class="test hidden" id="test">Testbetrieb: Hier erscheinen nur Bestellungen, die auf diesem Gerät aufgegeben wurden.</div>
+<header>
+  <div class="logo"><img src="bilder/esg_logo.png" alt="Schülergenossenschaft Raiffeisen-Campus">
+    <div><h1>RC Snackbar eSG</h1><p>Teambereich</p></div></div>
+  <div id="who" class="hidden"><span id="whoTxt"></span><a class="link" href="index.html">Zum Shop</a><button class="link" id="logout">Abmelden</button></div>
+</header>
+<nav class="reiter" id="reiter" aria-label="Bereiche"></nav>
+<main id="main"><p class="klein-text">Wird geladen …</p></main>
+<footer><span>© 2026 RC Snackbar eSG – Raiffeisen-Campus Dernbach</span><span id="stand"></span></footer>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>
