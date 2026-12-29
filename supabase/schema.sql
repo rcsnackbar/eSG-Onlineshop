@@ -14,7 +14,7 @@ create table shop.einstellungen (
   max_lagertage int not null default 7,
   max_pause int default 5 check (max_pause between 1 and 999),   -- Bestellungen je Pause, null = keine Grenze
   kalender_bis date not null default '2030-04-30',
-  loeschen_nach_tagen int not null default 90,   -- danach werden Name und Klasse entfernt
+  loeschen_nach_tagen int not null default 60 check (loeschen_nach_tagen >= 30),   -- danach werden Bestellungen gelöscht
   -- Sperre: ab so vielen nicht abgeholten Bestellungen in diesem Zeitraum, für so viele Tage ab dem letzten Termin
   sperre_ab int not null default 2,
   sperre_zeitraum int not null default 60,
@@ -205,17 +205,17 @@ begin
   return s;
 end $$;
 
+-- Läuft jede Nacht (unten) und bei jeder Anmeldung: abgelaufene Anmeldungen und alte Bestellungen löschen
+create function shop.aufraeumen() returns void language sql volatile set search_path = '' as $$
+  delete from shop.bestellungen where datum < shop.jetzt()::date - (select loeschen_nach_tagen from shop.einstellungen);
+  delete from shop.sitzungen where gueltig_bis < now();
+$$;
+
 create function shop.neue_sitzung(p_person uuid, p_name text, p_klasse text, p_dauer interval) returns text
 language plpgsql volatile set search_path = '' as $$
 declare t text := encode(extensions.gen_random_bytes(32), 'hex');
 begin
-  -- Aufräumen: abgelaufene Anmeldungen und Namen in alten Bestellungen
-  delete from shop.sitzungen where gueltig_bis < now();
-  -- Für die Auswertung bleiben Artikel, Termin und Preis, aber kein Name.
-  delete from shop.bestellungen where status = 'storniert' and datum < shop.jetzt()::date - (select loeschen_nach_tagen from shop.einstellungen);
-  update shop.bestellungen set name = '', klasse = '', geschenk = null, sitzung_id = null,
-      status = case when status in ('neu','gepackt') then 'nicht_abgeholt' else status end
-   where name <> '' and datum < shop.jetzt()::date - (select loeschen_nach_tagen from shop.einstellungen);
+  perform shop.aufraeumen();
   insert into shop.sitzungen (token_hash, person_id, name, klasse, gueltig_bis)
   values (sha256(convert_to(t,'UTF8')), p_person, p_name, p_klasse, now() + p_dauer);
   return t;
@@ -767,4 +767,13 @@ begin
     execute format('revoke all on function %s from public', f);
     execute format('grant execute on function %s to anon, authenticated', f);
   end loop;
+end $$;
+
+-- ---------- Jede Nacht aufräumen (nur bei Supabase, lokal fehlt pg_cron) ----------
+do $$
+begin
+  if exists (select from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    perform cron.schedule('shop-aufraeumen', '15 2 * * *', 'select shop.aufraeumen()');
+  end if;
 end $$;

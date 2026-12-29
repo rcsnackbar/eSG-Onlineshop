@@ -2,7 +2,7 @@ import { bewege, tropfen } from "./fluessig.js";
 import { CONFIG, TESTBETRIEB } from "./config.js";
 import { jetztLokal, KALENDER_BIS, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, stuecke } from "./sortiment.js";
-import { alsCsv, auswertungHtml, beginn, beispielZeilen, ZEITRAEUME } from "./auswertung.js";
+import { alsCsv, auswertungHtml, beginn, beispielZeilen, ende, ZEITRAEUME } from "./auswertung.js";
 import { ruf, sitzung } from "./daten.js";
 import { $, abmelden, artikel, ersterBesuch, da, datumKurz, datumVoll, esc, eur, frage, frei, gruppiere, klein, kopf, meldung, mitKnopf, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
 
@@ -11,7 +11,7 @@ const REITER = [["packen", "Packen"], ["ausgabe", "Ausgabe"], ["sortiment", "Art
 const OFFEN = ["neu", "gepackt"], TEXT = { neu: "Neu", gepackt: "Gepackt", abgeholt: "Abgeholt", nicht_abgeholt: "Nicht abgeholt" };
 let reiter = REITER.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : "packen";
 let best = [], start = null, personen = [], bekannt = null, neueCodes = [];
-let nichtDa = [], wuensche = [], zeilen = null, zeitraumWahl = "90", beispiel = false, teil = "artikel", gesucht = "", verlauf = [], uebersicht = false;
+let nichtDa = [], wuensche = [], zeilen = null, zeitraumWahl = "30", beispiel = false, teil = "artikel", gesucht = "", verlauf = [], uebersicht = false;
 let pause = null;   // laufende Ausgabe {k, beendet}, übersteht ein Neuladen
 try { pause = JSON.parse(localStorage.getItem("rc-snackbar-pause")); } catch { /* egal */ }
 const merkePause = p => { pause = p; try { p ? localStorage.setItem("rc-snackbar-pause", JSON.stringify(p)) : localStorage.removeItem("rc-snackbar-pause"); } catch { /* egal */ } };
@@ -51,7 +51,7 @@ async function laden() {
   if (neu.length) meldung(neu.length === 1 ? `Neue Bestellung von ${neu[0].name} (${neu[0].klasse})` : `${neu.length} neue Bestellungen`);
   $("stand").textContent = `Stand ${jetztLokal().slice(11)} Uhr`;
 }
-const ladeZeilen = async () => { zeilen = await ruf("auswertung", { p_von: beginn(zeitraumWahl, jetztLokal().slice(0, 10)) }); };
+const ladeZeilen = async () => { const h = jetztLokal().slice(0, 10), bis = ende(zeitraumWahl, h); zeilen = (await ruf("auswertung", { p_von: beginn(zeitraumWahl, h) })).filter(z => z.datum <= bis); };
 async function aktion(knopf, f, text) {
   const ok = await mitKnopf(knopf, async () => { await f(); await laden(); });
   if (ok) { zeichne(); if (text) meldung(text); }
@@ -147,10 +147,11 @@ const ANSICHT = {
         <form class="zeile" data-wf="" style="margin-top:16px" novalidate><input maxlength="60" placeholder="Selbst etwas zur Wahl stellen" aria-label="Eigener Vorschlag"><button class="btn klein">Hinzufügen</button></form></div>`;
   },
   auswertung() {
-    const heute = jetztLokal().slice(0, 10), z = beispiel ? beispielZeilen(beginn(zeitraumWahl, heute), heute) : zeilen ?? [];
+    const heute = jetztLokal().slice(0, 10), z = beispiel ? beispielZeilen(beginn(zeitraumWahl, heute), ende(zeitraumWahl, heute)) : zeilen ?? [];
     return `<div class="chips kein-druck" role="group" aria-label="Zeitraum">${ZEITRAEUME.map(([k, t]) => `<button class="chip" data-zr="${k}" aria-pressed="${k === zeitraumWahl}">${t}</button>`).join("")}</div>
       ${!z.length && !beispiel ? `<div class="hinweis">In diesem Zeitraum wurde noch nichts abgeholt. <button class="link" id="a-bsp">Mit Beispieldaten ansehen</button></div>` : ""}
       ${auswertungHtml(z, zeitraumWahl, heute, beispiel)}
+      <div class="hinweis kein-druck"><b>Einmal im Monat sichern:</b> Bestellungen werden nach 60 Tagen gelöscht. Wähle Anfang des Monats „Letzter Monat“, lade die Datei herunter und legt sie bei euch ab. Namen stehen nicht darin.</div>
       <div class="akt kein-druck"><button class="btn" id="drucken">Drucken oder als PDF sichern</button>${beispiel ? "" : '<button class="btn ghost" id="a-csv">Als CSV für Excel laden</button>'}</div>`;
   },
   kalender() {
@@ -413,7 +414,7 @@ $("main").addEventListener("click", async e => {
   else if (t.id === "a-echt") { beispiel = false; zeichne(); }
   else if (t.id === "a-csv") {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["\ufeff" + alsCsv(zeilen)], { type: "text/csv" })); a.download = `Auswertung-${jetztLokal().slice(0, 10)}.csv`; a.click();
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + alsCsv(zeilen)], { type: "text/csv" })); a.download = `Auswertung-${zeitraumWahl === "monat" ? beginn("monat", jetztLokal().slice(0, 10)).slice(0, 7) : jetztLokal().slice(0, 10)}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   else if (d.szu) aktion(t, () => ruf("schliessung_loeschen", { p_id: d.szu }), "Entfernt.");

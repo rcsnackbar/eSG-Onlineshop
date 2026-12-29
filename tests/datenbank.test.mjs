@@ -233,10 +233,12 @@ test("Datenbank", { skip }, async t => {
     scheitert(() => ruf("auswertung", sTim, "2020-01-01"), /Berechtigung/);
     const zeilen = ruf("auswertung", admin, "2020-01-01");
     assert.equal(zeilen.length, 3); assert.doesNotMatch(JSON.stringify(zeilen), /Max|7a/);
-    // Nach 90 Tagen verschwindet der Name, die Verkaufszeile bleibt
-    sql("update shop.bestellungen set datum = current_date - 100 where status = 'nicht_abgeholt'"); ruf("anmelden", "Max Muster", "7a");
-    assert.equal(sql("select count(*) from shop.bestellungen where name like 'Max%'"), "0");
+    // Nach 60 Tagen wird die Bestellung gelöscht, am 60. Tag noch nicht
+    sql("update shop.bestellungen set datum = shop.jetzt()::date - 60 where status = 'nicht_abgeholt'"); sql("select shop.aufraeumen()");
     assert.equal(ruf("auswertung", admin, "2020-01-01").length, 3);
+    sql("update shop.bestellungen set datum = shop.jetzt()::date - 61 where status = 'nicht_abgeholt'"); ruf("anmelden", "Max Muster", "7a");
+    assert.equal(sql("select count(*) from shop.bestellungen where name like 'Max%'"), "0");
+    assert.ok(ruf("auswertung", admin, "2020-01-01").every(z => z.status === "abgeholt"));
   });
   await t.test("Anmeldung: Name prüfen, Team-Code mit Sperre nach 5 Fehlversuchen", () => {
     assert.match(ruf("anmelden", "Mia", "8b").fehler, /Nachnamen/); assert.match(ruf("anmelden", "Mia Muster", "").fehler, /Klasse/);

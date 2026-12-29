@@ -33,7 +33,7 @@ Schülerinnen und Schüler geben nur Name und Klasse ein. Das wird nicht geprüf
 - **Erhältlich ab:** Artikel mit einem Datum sind vorher schon bestellbar, abholen kann man sie erst ab diesem Tag. Kinder Bueno startet so am 11.01.2027, das Plakat dazu steht in `js/config.js` unter `PLAKAT`.
 - **Bestand:** Die Zahl trägt das Team von Hand ein, Bestellungen ändern sie nicht. 0 heißt ausverkauft.
 - **Nicht abgeholt:** Ab 2 Bestellungen in 60 Tagen ist der Name 14 Tage gesperrt. Weil Namen nicht geprüft werden, kann das auch Unschuldige treffen. Das Team hebt die Sperre unter „Ausgabe“ auf. Ausgefallene Termine zählen nicht.
-- **Auswertung:** Zählt nur abgeholte Online-Bestellungen. Nach 90 Tagen werden Namen und Nachrichten gelöscht, Artikel, Termin und Preis bleiben.
+- **Auswertung:** Zählt nur abgeholte Online-Bestellungen. 60 Tage nach dem Abholtermin löscht die Datenbank jede Bestellung, auch aus der Auswertung. Deshalb Anfang des Monats „Letzter Monat“ als CSV laden und intern ablegen, Namen stehen nicht darin.
 
 - **Erklärung:** Bei der ersten Anmeldung zeigen Shop und Teambereich eine kurze Anleitung, später steht sie ganz unten. Nach dem Abmelden erscheint sie wieder, damit an gemeinsamen Laptops auch die nächste Person sie sieht. Wer die Sperre in `js/config.js` ändert, passt auch den Text in `index.html` an.
 
@@ -51,14 +51,11 @@ Bilder sind zusammen rund 0,5 MB groß. Oben Sichtbares und die zuletzt bestellt
 
 ## Testbetrieb und echter Betrieb
 
-Solange in `js/config.js` kein Datenbankzugang steht, läuft der Shop im **Testbetrieb**: Alles funktioniert, bleibt aber im jeweiligen Browser. Echte Bestellungen kommen so nicht an.
+Der Shop nutzt das Supabase-Projekt „eSG Onlineshop“ in Frankfurt (Organisation „RC Snackbar“, kostenloser Tarif). Zugang steht in `js/config.js`. Der „publishable key“ darf öffentlich sein, die Tabellen sind von außen gesperrt.
 
-Echter Betrieb einrichten:
+Auf dem eigenen Rechner (`localhost`) und ohne Zugang läuft der Shop im **Testbetrieb**: Alles funktioniert, bleibt aber im jeweiligen Browser. So landet beim Ausprobieren nichts in der echten Datenbank.
 
-1. Bei [Supabase](https://supabase.com) ein kostenloses Projekt anlegen, Region Frankfurt.
-2. Im SQL-Editor zuerst `supabase/schema.sql`, dann `supabase/seed.sql` ausführen.
-3. Ersten Admin anlegen: `select shop.admin_anlegen('Vorname Nachname');` Die Antwort ist der Code.
-4. Projekt-URL und „publishable key“ in `js/config.js` eintragen. Der Schlüssel darf öffentlich sein, die Tabellen sind von außen gesperrt.
+Datenbank neu aufsetzen: im SQL-Editor `supabase/schema.sql`, dann `supabase/seed.sql` ausführen, danach `select shop.admin_anlegen('Vorname Nachname');` Die Antwort ist der Code. Das geht nur in einer leeren Datenbank. **Änderungen an diesen Dateien wirken nicht von selbst**, sie müssen zusätzlich in Supabase ausgeführt werden. Einen Ordner `supabase/migrations` gibt es absichtlich nicht: Die GitHub-Verbindung von Supabase würde ihn beim Mergen automatisch einspielen.
 
 Kostenlose Supabase-Projekte pausieren, wenn sie etwa eine Woche nicht benutzt werden, zum Beispiel in den Ferien. Vor dem ersten Schultag dann im Supabase-Dashboard auf „Restore“ klicken.
 
