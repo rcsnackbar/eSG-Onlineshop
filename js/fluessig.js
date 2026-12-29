@@ -4,6 +4,27 @@ const ruhig = matchMedia("(prefers-reduced-motion:reduce)");
 const FEDER = "cubic-bezier(.3,1.3,.5,1)";   // schwingt ganz leicht über
 export const bewege = (el, bilder, duration = 260) => el && !ruhig.matches ? el.animate(bilder, { duration, easing: FEDER }) : null;
 
+/* Zahl wechseln: nur die geänderten Ziffern rollen, nach oben bei mehr, nach unten bei weniger. Im Text steht sofort
+   der neue Wert, die alte Ziffer kommt aus dem CSS. Ohne alten Wert (leer) erscheint die Zahl einfach. */
+const wert = t => +t.replace(/\D/g, "");
+export function rolle(el, neu, alt = el.textContent) {
+  neu = String(neu); alt = String(alt);
+  if (neu === el.textContent && neu === alt) return;
+  el.textContent = neu;
+  if (!alt || alt === neu || ruhig.matches || !el.animate) return;
+  const mehr = wert(neu) > wert(alt), weg = neu.length - alt.length, teile = [];
+  el.replaceChildren(...[...neu].map((z, i) => {
+    const vorher = alt[i - weg] ?? "";
+    if (z === vorher || !/\d/.test(z)) return z;
+    const s = document.createElement("span"); s.className = mehr ? "zf" : "zf ab"; s.dataset.alt = /\d/.test(vorher) ? vorher : ""; s.textContent = z;
+    teile.push(s); return s;
+  }));
+  el.classList.add("rollt");
+  const lauf = teile.map((s, i) => s.animate([{ transform: `translateY(${mehr ? 100 : -100}%)` }, { transform: "none" }], { duration: 340, delay: i * 30, fill: "backwards", easing: "cubic-bezier(.2,.8,.3,1)" }));
+  const fertig = () => { if (teile[0]?.parentNode === el) { el.textContent = neu; el.classList.remove("rollt"); } };
+  lauf.length ? lauf.at(-1).onfinish = fertig : fertig();
+}
+
 const zuletzt = new WeakMap();
 /* Vor dem Neuzeichnen aufrufen, danach .nach().
    Tropfen hinter dem gewählten Knopf einer Leiste. Er gleitet vom alten zum neuen Knopf, auch mitten aus der Bewegung. */

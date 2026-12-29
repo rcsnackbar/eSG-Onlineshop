@@ -1,4 +1,4 @@
-import { bewege, klappeWeg, tropfen } from "./fluessig.js";
+import { bewege, klappeWeg, rolle, tropfen } from "./fluessig.js";
 import { buehne, nurAnmeldung } from "./anmeldung.js";
 import { CONFIG, TESTBETRIEB } from "./config.js";
 import { jetztLokal, KALENDER_BIS, PAUSEN, plusTage } from "./kalender.js";
@@ -253,12 +253,14 @@ function abrechnung() {
 function zeichne() {
   const vorher = scrollY;
   const leiste = tropfen($("reiter"));
+  const kacheln = () => [...document.querySelectorAll(".kachel b")], alt = kacheln().map(b => b.textContent);
   $("reiter").innerHTML = REITER.map(([k, t]) => { const n = k === "packen" ? best.filter(b => b.status === "neu").length : k === "wuensche" ? wuensche.filter(w => !w.frei).length : 0; return `<button class="chip" data-r="${k}" aria-pressed="${k === reiter}">${t}${n ? ` (${n})` : ""}</button>`; }).join("");
   leiste.nach();
   const p = start.pause;
   $("reiter").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
   $("main").innerHTML = (p ? `<div class="hinweis kz"><span><b>Der Shop ist geschlossen${p.bis ? ` bis ${datumVoll(p.bis)}` : ""}.</b> Niemand kann bestellen.</span><button class="btn klein" data-oeffnen>Wieder öffnen</button></div>` : "") + ANSICHT[reiter]();
   if ($("suche")) suche();
+  kacheln().forEach((b, i) => rolle(b, b.textContent, alt[i] ?? b.textContent.replace(/\d/g, "0")));   // Auswertung: die Zahlen rollen auf den neuen Stand
   const c = $("main").querySelector(".chips"); if (c) tropfen(c).nach();   // ohne ihn stünde der gewählte Knopf weiß auf weiß
   scrollTo(0, vorher);   // nach dem Speichern an derselben Stelle weitermachen
 }
