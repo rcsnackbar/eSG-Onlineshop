@@ -2,7 +2,7 @@ import { CONFIG } from "./config.js";
 import { jetztLokal, KALENDER_BIS, PAUSEN, plusTage } from "./kalender.js";
 import { KATEGORIEN } from "./sortiment.js";
 import { ruf, sitzung } from "./daten.js";
-import { $, abmelden, artikel, datumVoll, esc, eur, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, zeitpunkt, zeitraum } from "./ui.js";
+import { $, abmelden, artikel, datumVoll, esc, eur, frage, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, zeitpunkt, zeitraum } from "./ui.js";
 
 const ich = sitzung.lesen(), admin = ich?.rolle === "admin";
 const REITER = [["packen", "Packen"], ["ausgabe", "Ausgabe"], ["sortiment", "Sortiment"], ...(admin ? [["kalender", "Freie Tage"], ["personen", "Personen"]] : [])];
@@ -135,7 +135,7 @@ $("reiter").addEventListener("click", e => {
   reiter = r; bearbeiten = null; history.replaceState(null, "", `#${r}`); zeichne(); scrollTo(0, 0);
 });
 const kopiere = text => navigator.clipboard.writeText(text).then(() => meldung("Kopiert."), () => meldung("Kopieren geht hier nicht."));
-$("main").addEventListener("click", e => {
+$("main").addEventListener("click", async e => {
   const t = e.target.closest("button"); if (!t) return;
   const d = t.dataset, person = id => personen.find(p => p.id === id), produkt = id => start.produkte.find(p => p.id === id);
   if (d.st) aktion(t, () => ruf("status", { p_id: d.id, p_status: d.st }));
@@ -148,17 +148,17 @@ $("main").addEventListener("click", e => {
   else if (d.verf) aktion(t, () => ruf("verfuegbar", { p_id: d.verf, p_verfuegbar: !produkt(d.verf).verfuegbar }));
   else if (d.bearb) { bearbeiten = produkt(d.bearb); zeichne(); scrollTo(0, 0); $("p-n").focus(); }
   else if (t.id === "p-ab") { bearbeiten = null; zeichne(); }
-  else if (d.weg) { if (confirm(`„${produkt(d.weg).name}“ aus dem Sortiment löschen?`)) aktion(t, () => ruf("produkt_loeschen", { p_id: d.weg }), "Gelöscht."); }
+  else if (d.weg) { if (await frage(`„${produkt(d.weg).name}“ aus dem Sortiment löschen?`, "Löschen")) aktion(t, () => ruf("produkt_loeschen", { p_id: d.weg }), "Gelöscht."); }
   else if (d.szu) aktion(t, () => ruf("schliessung_loeschen", { p_id: d.szu }), "Entfernt.");
-  else if (d.neu) { const p = person(d.neu); if (confirm(`Neuen Code für ${p.name} erzeugen? Der alte gilt dann nicht mehr.`)) aktion(t, async () => { neueCodes = [{ ...p, code: await ruf("code_neu", { p_id: p.id }) }, ...neueCodes]; }).then(() => scrollTo(0, 0)); }
-  else if (d.pweg) { if (confirm(`${person(d.pweg).name} entfernen?`)) aktion(t, () => ruf("person_loeschen", { p_id: d.pweg }), "Entfernt."); }
+  else if (d.neu) { const p = person(d.neu); if (await frage(`Neuen Code für ${p.name} erzeugen? Der alte gilt dann nicht mehr.`, "Neuen Code erzeugen")) aktion(t, async () => { neueCodes = [{ ...p, code: await ruf("code_neu", { p_id: p.id }) }, ...neueCodes]; }).then(() => scrollTo(0, 0)); }
+  else if (d.pweg) { if (await frage(`${person(d.pweg).name} entfernen?`, "Entfernen")) aktion(t, () => ruf("person_loeschen", { p_id: d.pweg }), "Entfernt."); }
   else if (t.id === "c-weg") { neueCodes = []; zeichne(); }
   else if (t.id === "c-kop") kopiere(neueCodes.map(c => `${c.name}; ${c.klasse}; ${c.code}`).join("\n"));
 });
-$("main").addEventListener("change", e => {
+$("main").addEventListener("change", async e => {
   const id = e.target.dataset.rolle; if (!id) return;
   const name = personen.find(p => p.id === id).name, rolle = e.target.value;
-  if (rolle === "admin" && !confirm(`${name} zum Admin machen? Admins können alles ändern.`)) return zeichne();
+  if (rolle === "admin" && !await frage(`${name} zum Admin machen? Admins können alles ändern.`, "Zum Admin machen")) return zeichne();
   aktion(e.target, () => ruf("rolle", { p_id: id, p_rolle: rolle }), `Rolle von ${name} geändert.`).then(ok => ok || zeichne());
 });
 $("main").addEventListener("input", e => {

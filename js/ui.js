@@ -30,6 +30,16 @@ export function meldung(text) {
   clearTimeout(uhr); uhr = setTimeout(() => t.classList.remove("an"), 4500);
 }
 
+/* Rückfrage als eigener Dialog. true = bestätigt */
+export function frage(text, ja) {
+  const d = document.createElement("dialog");
+  d.innerHTML = `<h2>${esc(text)}</h2><div class="akt" style="margin-top:18px"><button class="btn" value="ja">${esc(ja)}</button><button class="btn ghost" value="">Abbrechen</button></div>`;
+  d.addEventListener("click", e => { const b = e.target.closest("button"); if (b) d.close(b.value); });
+  document.body.append(d);
+  d.showModal();
+  return new Promise(ok => d.addEventListener("close", () => { d.remove(); ok(d.returnValue === "ja"); }));
+}
+
 /* Führt eine Aktion mit gesperrtem Knopf aus und zeigt Fehler als Meldung. true = geklappt */
 export async function mitKnopf(knopf, aktion) {
   if (knopf) knopf.disabled = true;

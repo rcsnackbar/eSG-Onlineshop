@@ -2,7 +2,7 @@ import { CONFIG, TESTBETRIEB } from "./config.js";
 import { jetztLokal, PAUSEN } from "./kalender.js";
 import { KATEGORIEN } from "./sortiment.js";
 import { ruf, sitzung } from "./daten.js";
-import { $, abmelden, artikel, datumVoll, esc, eur, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, zeitpunkt, zeitraum } from "./ui.js";
+import { $, abmelden, artikel, datumVoll, esc, eur, frage, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, zeitpunkt, zeitraum } from "./ui.js";
 import { belegPdf } from "./beleg.js";
 
 const STATUS = { neu: "Bestellt", gepackt: "Abholbereit", abgeholt: "Abgeholt", nicht_abgeholt: "Nicht abgeholt", storniert: "Storniert" };
@@ -91,7 +91,7 @@ $("v-shop").addEventListener("click", async e => {
     if (!n) t.parentElement.querySelector('[data-d="1"]').focus();
     zeichneSumme();
   }
-  if (t.dataset.storno && confirm("Diese Bestellung wirklich stornieren?"))
+  if (t.dataset.storno && await frage("Diese Bestellung wirklich stornieren?", "Stornieren"))
     if (await mitKnopf(t, async () => { await ruf("stornieren", { p_id: t.dataset.storno }); await ladeMeine(); })) meldung("Bestellung storniert.");
 });
 document.addEventListener("error", e => { if (e.target.matches?.(".img img")) e.target.outerHTML = BILD_FEHLT; }, true);
