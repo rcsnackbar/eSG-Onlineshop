@@ -65,7 +65,7 @@ Kostenlose Supabase-Projekte pausieren, wenn sie etwa eine Woche nicht benutzt w
 ## Ändern
 
 - **Preise, Artikel, Aktionen, Tüten, Teammitglieder, freie Tage:** im Teambereich, nicht im Code.
-- **Neues Produktbild:** beim Artikel auf „Bearbeiten“ und ein Foto auswählen. Es wird automatisch verkleinert. Tauschst du eine Datei in `bilder/` unter gleichem Namen aus, erhöhe `STAND` in `sw.js`, sonst zeigen Geräte das alte Bild.
+- **Neues Produktbild:** beim Artikel auf „Bearbeiten“ und ein Foto auswählen. Es wird automatisch verkleinert. Zu jeder WebP-Datei in `bilder/` gehört eine kleine Fassung mit gleichem Namen in `bilder/klein/` (höchstens 300 × 165 Pixel, Plakat 720 breit, Qualität 82). Tauschst du eine Datei unter gleichem Namen aus, ändere beide und erhöhe `STAND` in `sw.js`, sonst zeigen Geräte das alte Bild.
 - **Pausen, Packtermine, Ferien:** in `js/kalender.js` und in der Datenbank (Tabellen im Schema `shop`). Ein Test prüft, dass beide gleich rechnen.
 - **Klassen, Bestellwert:** `js/config.js`, Bestellwert auch in `shop.einstellungen`.
 

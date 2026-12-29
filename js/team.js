@@ -4,7 +4,7 @@ import { jetztLokal, KALENDER_BIS, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, stuecke } from "./sortiment.js";
 import { alsCsv, auswertungHtml, beginn, beispielZeilen, ZEITRAEUME } from "./auswertung.js";
 import { ruf, sitzung } from "./daten.js";
-import { $, abmelden, artikel, ersterBesuch, da, datumKurz, datumVoll, esc, eur, frage, frei, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
+import { $, abmelden, artikel, ersterBesuch, da, datumKurz, datumVoll, esc, eur, frage, frei, gruppiere, klein, kopf, meldung, mitKnopf, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
 
 const ich = sitzung.lesen(), admin = ich?.rolle === "admin";
 const REITER = [["packen", "Packen"], ["ausgabe", "Ausgabe"], ["sortiment", "Artikel"], ["bestand", "Bestand"], ["wuensche", "Wünsche"], ["kalender", "Öffnung"], ...(admin ? [["auswertung", "Auswertung"], ["personen", "Team"]] : [])];
@@ -106,7 +106,7 @@ const ANSICHT = {
     const pruefen = einzeln.filter(p => !p.angaben || p.angaben.quelle).length;
     const preis = p => `${p.cent < p.normal ? `<s>${eur(p.normal)}</s> ` : ""}<b>${eur(p.cent)}</b>`;
     const kn = (was, id, text, art = "ghost") => `<button class="btn klein ${art}" data-${was}="${esc(id)}">${text}</button>`;
-    const zeile = (p, info, knoepfe) => `<div class="pz ${da(p) ? "" : "aus"}" data-name="${esc(p.name.toLowerCase())}">${p.bild ? `<img src="${esc(p.bild)}" alt="" loading="lazy">` : `<span class="ph klein">${p.inhalt ? "🛍️" : "🍬"}</span>`}
+    const zeile = (p, info, knoepfe) => `<div class="pz ${da(p) ? "" : "aus"}" data-name="${esc(p.name.toLowerCase())}">${p.bild ? `<img src="${esc(klein(p.bild))}" alt="" loading="lazy">` : `<span class="ph klein">${p.inhalt ? "🛍️" : "🍬"}</span>`}
         <div><b>${esc(p.name)}</b><br><span class="klein-text">${info}</span></div><div class="akt">${knoepfe}</div></div>`;
     /* Schalter: an = im Shop bestellbar. Eine Tüte ist auch dann aus, wenn ein Artikel darin fehlt. */
     const an = p => p.inhalt ? p.verfuegbar : da(p);
@@ -134,7 +134,7 @@ const ANSICHT = {
   bestand() {
     const l = start.produkte.filter(p => !p.inhalt);
     return `<div class="card"><h2>Bestand</h2><p class="klein-text" style="margin-bottom:14px">Trag ein, wie viel im Regal liegt, wann immer du Zeit hast. Bei 0 steht der Artikel im Shop als ausverkauft. Die Zahl ändert sich nur, wenn ihr sie hier ändert. Leer heißt: keine Angabe.</p>
-      <form id="f-bestand" novalidate>${l.map(p => `<div class="pz">${p.bild ? `<img src="${esc(p.bild)}" alt="" loading="lazy">` : '<span class="ph klein">🍬</span>'}<div><label for="b-${esc(p.id)}" style="margin:0;font-size:.92rem">${esc(p.name)}</label>
+      <form id="f-bestand" novalidate>${l.map(p => `<div class="pz">${p.bild ? `<img src="${esc(klein(p.bild))}" alt="" loading="lazy">` : '<span class="ph klein">🍬</span>'}<div><label for="b-${esc(p.id)}" style="margin:0;font-size:.92rem">${esc(p.name)}</label>
         ${frei(p) === 0 ? '<span class="st warn">Leer</span>' : frei(p) <= CONFIG.KNAPP_AB ? '<span class="st warn">Knapp</span>' : ""}</div>
         <input class="zahl" id="b-${esc(p.id)}" data-best="${esc(p.id)}" type="number" inputmode="numeric" min="0" max="9999" step="1" value="${p.bestand ?? ""}"></div>`).join("")}
       <div class="sticky"><button class="btn voll">Bestand speichern</button></div><p class="fehler" id="e-bestand" role="alert"></p></form></div>`;
@@ -299,7 +299,8 @@ async function verkleinere(datei) {
   const f = Math.min(1, 400 / Math.max(i.width, i.height)), c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(i.width * f)); c.height = Math.max(1, Math.round(i.height * f));
   const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height);
-  return c.toDataURL("image/jpeg", .8);
+  const w = c.toDataURL("image/webp", .82);   // Safari kann das nicht und liefert PNG, dann eben JPG
+  return w.startsWith("data:image/webp") ? w : c.toDataURL("image/jpeg", .8);
 }
 
 function tuetenDialog(p) {

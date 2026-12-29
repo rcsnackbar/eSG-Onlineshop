@@ -5,6 +5,9 @@ import { ruf, sitzung } from "./daten.js";
 
 export const $ = id => document.getElementById(id);
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* Bilder aus bilder/ gibt es auch klein in bilder/klein/. Der Browser lädt nur die Größe, die zum Bildschirm passt. Eigene Fotos (data:) sind schon klein. */
+export const klein = b => b.startsWith("bilder/") ? b.replace("bilder/", "bilder/klein/") : b;
+export const quelle = b => `src="${esc(b)}"${klein(b) === b ? "" : ` srcset="${esc(klein(b))} 1x, ${esc(b)} 2x"`}`;
 export const eur = cent => (cent / 100).toFixed(2).replace(".", ",") + " €";
 
 const TAGE = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];

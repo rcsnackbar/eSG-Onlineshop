@@ -2,7 +2,7 @@ import { CONFIG, TESTBETRIEB } from "./config.js";
 import { jetztLokal, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, PACKUNGSBILD } from "./sortiment.js";
 import { ruf, sitzung } from "./daten.js";
-import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, ersterBesuch, eur, frage, frei, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
+import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, ersterBesuch, eur, frage, frei, gruppiere, klein, kopf, meldung, mitKnopf, ohneDoppelte, quelle, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
 import { bewege, fliege, konfetti, tropfen } from "./fluessig.js";
 import { allergenFenster, allergenKnopf } from "./allergene.js";
 
@@ -114,8 +114,8 @@ const menge = (p, n) => `<div class="qty${n ? "" : " null"}"><button data-d="-1"
     <button data-d="1" aria-label="${esc(p.name)}: mehr" ${n < hoechstens(p) ? "" : "disabled"}><span>+</span><span class="rein">Hinzufügen</span></button></div>`;
 const preis = p => `<div class="pr">${p.cent < p.normal ? `<s aria-label="statt ${eur(p.normal)}">${eur(p.normal)}</s> ` : ""}${eur(p.cent)}</div>`;
 /* Was oben steht, wird zuerst geladen (vorn), der Rest erst beim Scrollen */
-const bild = (p, vorn) => p.bild ? `<img src="${esc(p.bild)}" alt="" ${vorn ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`
-  : p.teile ? p.teile.map(t => t.bild ? `<img src="${esc(t.bild)}" alt="" loading="lazy" decoding="async">` : BILD_FEHLT).join("") : BILD_FEHLT;
+const bild = (p, vorn) => p.bild ? `<img ${quelle(p.bild)} alt="" ${vorn ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`
+  : p.teile ? p.teile.map(t => t.bild ? `<img ${quelle(t.bild)} alt="" loading="lazy" decoding="async">` : BILD_FEHLT).join("") : BILD_FEHLT;
 const einzeln = p => PACKUNGSBILD[p.bild] ? `<div class="einzeln">Einzeln: ${PACKUNGSBILD[p.bild]}</div>` : "";
 const inhalt = p => p.teile ? `<div class="inh">${p.teile.map(t => esc(t.name)).join(" + ")}</div>` : "";
 /* „Erhältlich ab“: schon bestellbar, aber erst ab diesem Tag abholbar. Eine Tüte richtet sich nach ihren Artikeln. */
@@ -139,7 +139,7 @@ function karte(p) {
 }
 /* 3D-Tüte aus Papier: zeigt, was drin ist. Nur transform, läuft also auch auf langsamen Geräten flüssig. */
 const tuete3d = liste => `<div class="t3d" aria-hidden="true"><div class="tk"><div class="hi"></div>
-  ${liste.filter(p => p?.bild).slice(0, 3).map((p, i) => `<img class="sn s${i}" src="${esc(p.bild)}" alt="" fetchpriority="high" decoding="async">`).join("")}
+  ${liste.filter(p => p?.bild).slice(0, 3).map((p, i) => `<img class="sn s${i}" ${quelle(p.bild)} alt="" fetchpriority="high" decoding="async">`).join("")}
   <div class="se"></div><div class="vo"><div class="schild"><img src="bilder/app-192.png" alt=""></div></div></div></div>`;
 let held = "";
 function zeichneHeld() {
@@ -170,7 +170,7 @@ function zeichneShop() {
   $("aktGrid").replaceChildren(...sicht.filter(p => p.aktion).map(karte));
   const pl = CONFIG.PLAKAT, plP = pl && sicht.find(p => p.id === pl.produkt && p.aktion && da(p) && p.cent === pl.cent && p.ab === pl.ab);
   $("plakat").classList.toggle("hidden", !plP);
-  if (plP && !$("plakat").firstChild) $("plakat").innerHTML = `<img src="${pl.bild}" alt="${esc(pl.text)}" width="1100" height="578" loading="lazy" decoding="async">`;
+  if (plP && !$("plakat").firstChild) $("plakat").innerHTML = `<img src="${pl.bild}" srcset="${klein(pl.bild)} 720w, ${pl.bild} 1100w" sizes="(max-width: 760px) calc(100vw - 34px), 698px" alt="${esc(pl.text)}" width="1100" height="578" loading="lazy" decoding="async">`;
   $("aktBox").classList.toggle("hidden", !sicht.some(p => p.aktion));
   $("tueten").replaceChildren(...sicht.filter(p => p.teile).map(karte));
   $("tuetenBox").classList.toggle("hidden", !sicht.some(p => p.teile));

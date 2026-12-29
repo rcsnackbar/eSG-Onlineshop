@@ -49,7 +49,7 @@ create table shop.produkte (
   cent int not null check (cent between 1 and 10000),
   kategorie text not null check (length(kategorie) between 1 and 30),
   -- Datei im Ordner bilder oder ein im Teambereich hochgeladenes, verkleinertes Foto
-  bild text not null default '' check (length(bild) < 150000 and (bild = '' or bild ~ '^bilder/[A-Za-z0-9._-]+$' or bild ~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')),
+  bild text not null default '' check (length(bild) < 150000 and (bild = '' or bild ~ '^bilder/[A-Za-z0-9._-]+$' or bild ~ '^data:image/(jpeg|webp);base64,[A-Za-z0-9+/=]+$')),
   aktion boolean not null default false,
   aktion_cent int check (aktion_cent between 1 and 10000),   -- Aktionspreis, null = normaler Preis
   ab date,                           -- erhältlich ab: vorher bestellbar, aber erst ab diesem Tag abholbar. null = immer

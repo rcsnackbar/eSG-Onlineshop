@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 globalThis.document = { documentElement: { dataset: {} } };   // ui.js lädt daten.js, das die Seite erwartet
 const { alsCsv, beginn, beispielZeilen, rechne } = await import("../js/auswertung.js");
 const { ALLERGENE, SORTIMENT, stuecke } = await import("../js/sortiment.js");
-const { readFileSync } = await import("node:fs");
+const { readdirSync, readFileSync, statSync } = await import("node:fs");
 
 const pos = (id, menge, cent) => ({ id, name: id, menge, cent });
 const z = (datum, pause, status, ...positionen) => ({ datum, pause, status, positionen, summe_cent: positionen.reduce((s, p) => s + p.menge * p.cent, 0) });
@@ -38,4 +38,7 @@ test("Allergenliste in JavaScript und SQL gleich, Angaben nur mit Quelle", () =>
     assert.ok(!a.spuren.some(x => a.allergene.includes(x)), id); assert.ok(!a.vegan || !["Milch", "Eier", "Fisch"].some(x => a.allergene.includes(x)), id);
   }
   assert.deepEqual(SORTIMENT.filter(p => !p.angaben && !p.inhalt).map(p => p.id), ["reiswaffel-schoko", "reiswaffel-weiss"]);
+});
+test("Zu jedem Bild gibt es eine kleine Fassung, die auch kleiner ist", () => {
+  for (const d of readdirSync("bilder").filter(d => d.endsWith(".webp"))) assert.ok(statSync(`bilder/klein/${d}`).size < statSync(`bilder/${d}`).size, d);
 });

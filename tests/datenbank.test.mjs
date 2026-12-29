@@ -126,7 +126,7 @@ test("Datenbank", { skip }, async t => {
     ruf("tipp", admin, null, null, "", null);
   });
   await t.test("Aktionspreis, Foto, Rechte fürs Team", () => {
-    const p = { id: "keks", name: "Keks", cent: 200, kategorie: "Süßes", aktion: true, aktion_cent: 150, bild: "data:image/jpeg;base64,AAAA" };
+    const p = { id: "keks", name: "Keks", cent: 200, kategorie: "Süßes", aktion: true, aktion_cent: 150, bild: "data:image/webp;base64,AAAA" };
     ruf("produkt_speichern", sTim, p); assert.deepEqual([artikel("keks").cent, artikel("keks").normal], [150, 200]);
     scheitert(() => ruf("produkt_speichern", sTim, { ...p, aktion_cent: 200 }), /unter dem normalen/);
     scheitert(() => ruf("produkt_speichern", sTim, { ...p, bild: "javascript:alert(1)" }), /violates check/);
