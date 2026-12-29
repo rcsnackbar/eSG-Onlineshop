@@ -71,5 +71,11 @@ export function kopf() {
 export async function abmelden() {
   await ruf("abmelden").catch(() => {});
   sitzung.setzen(null);
+  try { localStorage.removeItem(ERKLAERT + (document.documentElement.dataset.bereich === "team" ? "team" : "shop")); } catch { /* privater Modus */ }
   location.reload();
+}
+/* Kurze Erklärung nur beim ersten Mal. Beim Abmelden vergessen, damit an gemeinsamen Laptops auch die nächste Person sie sieht. */
+const ERKLAERT = "rc-snackbar-erklaert-";
+export function ersterBesuch(bereich) {
+  try { if (localStorage.getItem(ERKLAERT + bereich)) return false; localStorage.setItem(ERKLAERT + bereich, "1"); return true; } catch { return false; }
 }

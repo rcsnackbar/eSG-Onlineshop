@@ -1,7 +1,7 @@
 /* Hält den Shop im Browser bereit, damit er auch bei schlechtem Schul-WLAN schnell da ist.
    Bilder kommen aus dem Speicher, alles andere zuerst frisch aus dem Netz und erst nach 3 Sekunden aus dem Speicher.
    Wird ein Bild unter gleichem Namen ausgetauscht: STAND um 1 erhöhen. Bestellungen laufen nie hierüber. */
-const STAND = "snackbar-2";
+const STAND = "snackbar-3";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith("snackbar-") && k !== STAND) await caches.delete(k);

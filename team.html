@@ -20,7 +20,19 @@
 </header>
 <nav class="reiter" id="reiter" aria-label="Bereiche"></nav>
 <main id="main"><p class="klein-text">Wird geladen …</p></main>
-<footer><span>© 2026 RC Snackbar eSG – Raiffeisen-Campus Dernbach</span><span id="stand"></span></footer>
+<footer><span>© 2026 RC Snackbar eSG – Raiffeisen-Campus Dernbach</span><span class="akt" style="gap:16px"><span id="stand"></span><button class="link hidden" id="hilfeAuf">So geht’s</button></span></footer>
 <div class="toast" id="toast" role="status"></div>
+
+<dialog id="hilfe" class="schritte" aria-labelledby="hilfeT">
+  <h2 id="hilfeT">So geht’s im Teambereich</h2>
+  <ol>
+    <li><b>Packen</b><p>Zur Packzeit die Liste abarbeiten: pro Bestellung eine Tüte, Name und Klasse drauf, „Gepackt“ tippen.</p></li>
+    <li><b>Ausgabe</b><p>Zu Beginn der Pause „Ausgabe starten“. Kassieren, Tüte geben, „Abgeholt und bezahlt“ tippen.</p></li>
+    <li><b>SumUp</b><p>Nach der Pause „Ausgabe beenden“. Dann siehst du eine fertige Liste zum Eintragen in SumUp.</p></li>
+  </ol>
+  <h3>Etwas ändern</h3>
+  <p>Preise, neue Artikel, Fotos und Aktionen stehen unter <b>Artikel</b>. Wie viel im Regal liegt, kommt unter <b>Bestand</b>. Den Shop schließen könnt ihr unter <b>Öffnung</b>.</p>
+  <button class="btn voll" style="margin-top:18px" id="hilfeZu">Alles klar</button>
+</dialog>
 </body>
 </html>

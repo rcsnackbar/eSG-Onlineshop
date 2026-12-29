@@ -2,7 +2,7 @@ import { CONFIG, TESTBETRIEB } from "./config.js";
 import { jetztLokal, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, PACKUNGSBILD } from "./sortiment.js";
 import { ruf, sitzung } from "./daten.js";
-import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, eur, frage, frei, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
+import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, ersterBesuch, eur, frage, frei, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
 import { bewege, tropfen } from "./fluessig.js";
 import { allergenFenster, allergenKnopf } from "./allergene.js";
 
@@ -63,6 +63,7 @@ async function betreten() {
   try {
     const meine = ruf("meine"); meine.catch(() => {});   // gleichzeitig anfragen, das spart bei schlechtem Netz einen Umlauf
     await laden(); await ladeMeine(meine); zeichneSumme(); zeige("v-shop"); tropfen($("chips")).nach();
+    if (ersterBesuch("shop")) $("erkl").showModal();
     ladeWuensche().catch(() => { $("wuensche").innerHTML = '<p class="klein-text">Die Vorschläge konnten gerade nicht geladen werden.</p>'; });
   }
   catch (e) {
@@ -325,6 +326,8 @@ $("appAuf").onclick = async () => {
   if (!installieren) return $("app").showModal();
   installieren.prompt(); await installieren.userChoice; installieren = null;
 };
+$("erklAuf").onclick = () => $("erkl").showModal();
+$("erklZu").onclick = () => $("erkl").close();
 $("appZu").onclick = () => $("app").close();
 $("agbAuf").onclick = () => $("agb").showModal();
 $("agbZu").onclick = () => $("agb").close();

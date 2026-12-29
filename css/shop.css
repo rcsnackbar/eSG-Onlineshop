@@ -249,3 +249,19 @@ input[role=switch]:active::before{transform:scaleX(1.25);transform-origin:left}i
 .btn[aria-busy=true]::before{content:"";display:inline-block;width:1em;height:1em;margin-right:8px;vertical-align:-.12em;border:2px solid;border-right-color:transparent;border-radius:50%;animation:dreh .8s linear infinite}
 @keyframes dreh{to{transform:rotate(1turn)}}
 .toast{transform:translate(-50%,28px) scale(.7);transition:opacity .18s,transform .42s cubic-bezier(.3,1.3,.5,1)}.toast.an{transform:translate(-50%,0)}
+
+/* Kurze Erklärung in Schritten, Einleitung je Bereich, Vorrat-Schalter */
+.schritte ol{list-style:none;counter-reset:s;margin:16px 0;padding:0;display:grid;gap:14px}
+.schritte li{counter-increment:s;display:grid;grid-template-columns:34px 1fr;column-gap:12px;color:var(--navy)}
+.schritte li::before{content:counter(s);grid-row:1/3;width:34px;height:34px;border-radius:50%;background:var(--or-text);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center}
+.schritte p{font-size:.92rem;color:#475569}
+.einl{margin-bottom:14px;font-size:.92rem;color:#475569;max-width:75ch}
+.pz .akt{align-items:center}
+.vorrat{display:flex;align-items:center;gap:8px;margin:0;min-height:44px;font-size:.82rem;font-weight:600;cursor:pointer}.vorrat span{min-width:84px}
+.vorrat input,.wahl input[role=switch]{margin:0;flex:none}
+.algz{border-top:1px solid var(--bd);padding-top:14px;margin-bottom:4px}
+@media(max-width:600px){.pz .vorrat{flex:1}}
+dialog h2[tabindex]{outline:0}
+/* Speichern bleibt auch bei langen Fenstern sichtbar */
+dialog form>.akt{position:sticky;bottom:-24px;margin:0 -24px -24px;padding:14px 24px 20px;background:#fff;border-top:1px solid var(--bd);z-index:2}
+dialog form>.akt{align-items:center}dialog form>.akt .btn{padding-inline:14px}dialog form>.akt .link{margin-left:auto}

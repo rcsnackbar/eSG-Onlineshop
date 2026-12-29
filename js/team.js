@@ -4,14 +4,14 @@ import { jetztLokal, KALENDER_BIS, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, stuecke } from "./sortiment.js";
 import { alsCsv, auswertungHtml, beginn, beispielZeilen, ZEITRAEUME } from "./auswertung.js";
 import { ruf, sitzung } from "./daten.js";
-import { $, abmelden, artikel, datumKurz, datumVoll, esc, eur, frage, frei, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
+import { $, abmelden, artikel, ersterBesuch, da, datumKurz, datumVoll, esc, eur, frage, frei, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
 
 const ich = sitzung.lesen(), admin = ich?.rolle === "admin";
-const REITER = [["packen", "Packen"], ["ausgabe", "Ausgabe"], ["sortiment", "Sortiment"], ["bestand", "Bestand"], ["wuensche", "Wünsche"], ["kalender", "Öffnung"], ...(admin ? [["auswertung", "Auswertung"], ["personen", "Team"]] : [])];
+const REITER = [["packen", "Packen"], ["ausgabe", "Ausgabe"], ["sortiment", "Artikel"], ["bestand", "Bestand"], ["wuensche", "Wünsche"], ["kalender", "Öffnung"], ...(admin ? [["auswertung", "Auswertung"], ["personen", "Team"]] : [])];
 const OFFEN = ["neu", "gepackt"], TEXT = { neu: "Neu", gepackt: "Gepackt", abgeholt: "Abgeholt", nicht_abgeholt: "Nicht abgeholt" };
 let reiter = REITER.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : "packen";
 let best = [], start = null, personen = [], bekannt = null, neueCodes = [];
-let nichtDa = [], wuensche = [], zeilen = null, zeitraumWahl = "90", beispiel = false;
+let nichtDa = [], wuensche = [], zeilen = null, zeitraumWahl = "90", beispiel = false, teil = "artikel", gesucht = "";
 let pause = null;   // laufende Ausgabe {k, beendet}, übersteht ein Neuladen
 try { pause = JSON.parse(localStorage.getItem("rc-snackbar-pause")); } catch { /* egal */ }
 const merkePause = p => { pause = p; try { p ? localStorage.setItem("rc-snackbar-pause", JSON.stringify(p)) : localStorage.removeItem("rc-snackbar-pause"); } catch { /* egal */ } };
@@ -55,7 +55,7 @@ const ANSICHT = {
     const jetzt = jetztLokal(), neu = best.filter(b => b.status === "neu");
     const termine = gruppiere(neu, b => b.schluss);
     const verpasst = best.filter(b => OFFEN.includes(b.status) && b.datum < jetzt.slice(0, 10));
-    return (verpasst.length ? `<div class="hinweis">${verpasst.length === 1 ? "Eine Bestellung wurde" : `${verpasst.length} Bestellungen wurden`} nicht abgeholt. Trag das unter „Ausgabe“ ein.</div>` : "") +
+    return (neu.length ? '<p class="klein-text einl kein-druck">Pack jede Bestellung in eine eigene Tüte, schreib Name und Klasse drauf und tippe dann auf „Gepackt“.</p>' : "") + (verpasst.length ? `<div class="hinweis">${verpasst.length === 1 ? "Eine Bestellung wurde" : `${verpasst.length} Bestellungen wurden`} nicht abgeholt. Trag das unter „Ausgabe“ ein.</div>` : "") +
       (Object.keys(termine).sort().map(t => {
         const l = termine[t], faellig = t <= jetzt;
         return `<div class="card"><h2>Packen: ${esc(zeitpunkt(t))}</h2>
@@ -72,31 +72,39 @@ const ANSICHT = {
     const fertig = Object.keys(g).filter(k => !offen.includes(k)).sort().reverse();
     const box = (k, zu) => `<div class="card pause"><div class="ph2"><span>${esc(titel(k))}</span><span class="akt"><button class="btn klein" data-ab="${k}">${zu ? "Abrechnung ansehen" : k.split("|")[0] > heute ? "Ansehen" : "Ausgabe starten"}</button></span></div>
       ${zu ? "" : g[k].map(b => bestellung(b, b.status === "neu" ? st(b, "gepackt", "Gepackt", "") : b.status === "gepackt" ? st(b, "neu", "Doch nicht gepackt") : "")).join("")}</div>`;
-    return `<p class="klein-text" style="margin-bottom:14px">Starte die Ausgabe zu Beginn der Pause und hak jede Abholung ab. Am Ende siehst du, was du in SumUp eintragen musst.</p>` +
+    return `<p class="klein-text einl">Starte die Ausgabe zu Beginn der Pause und hak jede Abholung ab. Am Ende siehst du, was du in SumUp eintragen musst.</p>` +
       (offen.map(k => box(k)).join("") || `<div class="card"><h2>Keine offenen Bestellungen</h2><p class="klein-text">Sobald etwas bestellt ist, steht es hier nach Pausen sortiert.</p></div>`) +
       (fertig.length ? `<h2 style="font-size:1.1rem;color:var(--navy)">Erledigt</h2>${fertig.map(k => box(k, true)).join("")}` : "") +
       (nichtDa.length ? `<div class="card" style="margin-top:20px"><h2>Nicht abgeholt</h2><p class="klein-text" style="margin-bottom:12px">Ab ${CONFIG.SPERRE.ab} nicht abgeholten Bestellungen in ${CONFIG.SPERRE.zeitraum} Tagen ist der Name ${CONFIG.SPERRE.tage} Tage gesperrt. Namen werden nicht geprüft: Frag nach, bevor du jemandem etwas vorwirfst.</p>
         ${nichtDa.map((p, i) => `<div class="best"><div><b>${esc(p.name)}</b> (${esc(p.klasse)}) ${p.bis ? `<span class="st warn">Gesperrt bis ${datumKurz(p.bis)}</span>` : ""}<br>${p.anzahl}× nicht abgeholt</div><div class="akt"><button class="btn klein ghost" data-erl="${i}">${p.bis ? "Sperre aufheben" : "Entschuldigt"}</button></div></div>`).join("")}</div>` : "");
   },
   sortiment() {
-    const einzeln = start.produkte.filter(p => !p.inhalt), tueten = start.produkte.filter(p => p.inhalt), aktionen = einzeln.filter(p => p.aktion);
-    const offen = einzeln.filter(p => !p.angaben).length, online = einzeln.filter(p => p.angaben?.quelle).length, t = start.tipp, tp = t && start.produkte.find(p => p.id === t.produkt);
+    const einzeln = start.produkte.filter(p => !p.inhalt), tueten = start.produkte.filter(p => p.inhalt), aktionen = einzeln.filter(p => p.aktion), t = start.tipp, tp = t && start.produkte.find(p => p.id === t.produkt);
+    const pruefen = einzeln.filter(p => !p.angaben || p.angaben.quelle).length;
     const preis = p => `${p.cent < p.normal ? `<s>${eur(p.normal)}</s> ` : ""}<b>${eur(p.cent)}</b>`;
-    const zeile = (p, info, knoepfe) => `<div class="pz ${p.verfuegbar ? "" : "aus"}" data-name="${esc(p.name.toLowerCase())}">${p.bild ? `<img src="${esc(p.bild)}" alt="" loading="lazy">` : `<span class="ph klein">${p.inhalt ? "🛍️" : "🍬"}</span>`}
-        <div><b>${esc(p.name)}</b> ${p.verfuegbar ? "" : '<span class="st warn">Ausverkauft</span>'}<br><span class="klein-text">${info}</span></div><div class="akt">${knoepfe}</div></div>`;
     const kn = (was, id, text, art = "ghost") => `<button class="btn klein ${art}" data-${was}="${esc(id)}">${text}</button>`;
-    const verf = p => kn("verf", p.id, p.verfuegbar ? "Ausverkauft" : "Wieder da");
+    const zeile = (p, info, knoepfe) => `<div class="pz ${da(p) ? "" : "aus"}" data-name="${esc(p.name.toLowerCase())}">${p.bild ? `<img src="${esc(p.bild)}" alt="" loading="lazy">` : `<span class="ph klein">${p.inhalt ? "🛍️" : "🍬"}</span>`}
+        <div><b>${esc(p.name)}</b><br><span class="klein-text">${info}</span></div><div class="akt">${knoepfe}</div></div>`;
+    /* Schalter: an = im Shop bestellbar. Eine Tüte ist auch dann aus, wenn ein Artikel darin fehlt. */
+    const an = p => p.inhalt ? p.verfuegbar : da(p);
+    const schalter = p => `<label class="vorrat"><input type="checkbox" role="switch" data-verf="${esc(p.id)}" aria-label="${esc(p.name)} vorrätig" ${an(p) ? "checked" : ""}><span>${an(p) ? "Vorrätig" : "Ausverkauft"}</span></label>`;
     const kopfzeile = (titel, id, text) => `<div class="kz"><h2>${titel}</h2><button class="btn klein" id="${id}">${text}</button></div>`;
-    return `<div class="card">${kopfzeile("Snack der Woche", "t-auf", t ? "Ändern" : "Auswählen")}
-        ${tp ? zeile(tp, `${preis(tp)} · bis ${datumVoll(t.bis)}${t.text ? `<br>${esc(t.text)}` : ""}`, '<button class="btn klein ghost" id="t-weg">Beenden</button>') : '<p class="klein-text">Steht groß auf der Startseite. Gerade ist keiner ausgewählt.</p>'}</div>
-      <div class="card">${kopfzeile("Aktionen", "a-auf", "+ Aktion starten")}
-        ${aktionen.map(p => zeile(p, preis(p), kn("aktion", p.id, "Preis ändern") + kn("aktionweg", p.id, "Beenden"))).join("") || '<p class="klein-text">Gerade läuft keine Aktion.</p>'}</div>
-      <div class="card">${kopfzeile("Snack-Tüten", "u-auf", "+ Neue Tüte")}
-        ${tueten.map(p => zeile(p, `${preis(p)}<br>${p.teile.map(x => esc(x.name)).join(" + ")}`, kn("bearb", p.id, "Bearbeiten") + verf(p))).join("") || '<p class="klein-text">Noch keine Tüten.</p>'}</div>
-      ${offen || online ? `<div class="hinweis">${offen ? `<b>Bei ${offen} von ${einzeln.length} Artikeln fehlen die Allergene.</b> Im Shop steht dort „noch nicht geprüft“. ` : ""}${online ? `<b>${online} sind nur online nachgeschlagen.</b> ` : ""}Nimm bei Gelegenheit die Packung zur Hand, tippe beim Artikel auf „Allergene“ und vergleich.</div>` : ""}
-      <div class="card">${kopfzeile("Alle Artikel", "p-auf", "+ Neuer Artikel")}<input id="suche" type="search" placeholder="Artikel suchen" aria-label="Artikel suchen">
-        <div id="alle">${einzeln.map(p => zeile(p, `${preis(p)} · ${esc(p.kategorie)}<br>${p.angaben ? `${p.angaben.quelle ? "Online nachgeschlagen" : "Mit Packung verglichen"} am ${datumVoll(p.angaben.am)}: ${esc(p.angaben.allergene.join(", ")) || "keine Allergene"}` : "Allergene noch nicht geprüft"}`,
-          kn("bearb", p.id, "Bearbeiten") + kn("ang", p.id, "Allergene") + verf(p))).join("")}</div></div>`;
+    const fehlt = p => p.verfuegbar && !da(p) ? `<br><span class="st warn">Nicht bestellbar: ${esc(p.teile.filter(x => !da(x)).map(x => x.name).join(", "))} ausverkauft</span>` : "";
+    const TEILE = {
+      artikel: () => `<p class="klein-text einl">Tippe auf „Bearbeiten“, um Name, Preis, Foto, Aktion oder Allergene zu ändern. Ist etwas leer, schalte es mit dem Schalter aus. Alles gilt sofort im Shop.</p>
+        <div class="card">${kopfzeile("Alle Artikel", "p-auf", "+ Neuer Artikel")}<input id="suche" type="search" placeholder="Artikel suchen" aria-label="Artikel suchen" value="${esc(gesucht)}">
+        <div id="alle">${einzeln.map(p => zeile(p, `${preis(p)} · ${esc(p.kategorie)}${p.aktion ? ' <span class="st">Aktion</span>' : ""}${p.angaben ? "" : ' <span class="st warn">Allergene fehlen</span>'}`, schalter(p) + kn("bearb", p.id, "Bearbeiten"))).join("")}</div></div>
+        ${pruefen ? `<p class="klein-text">Bei ${pruefen} von ${einzeln.length} Artikeln hat noch niemand die Allergene mit der Packung verglichen. Das geht unter „Bearbeiten“.</p>` : ""}`,
+      tueten: () => `<p class="klein-text einl">Eine Snack-Tüte besteht aus mehreren Artikeln zum festen Preis. Wie viel man spart, rechnet der Shop selbst aus.</p>
+        <div class="card">${kopfzeile("Snack-Tüten", "u-auf", "+ Neue Tüte")}
+        ${tueten.map(p => zeile(p, `${preis(p)}<br>${p.teile.map(x => esc(x.name)).join(" + ")}${fehlt(p)}`, schalter(p) + kn("bearb", p.id, "Bearbeiten"))).join("") || '<p class="klein-text">Noch keine Tüten.</p>'}</div>`,
+      aktionen: () => `<p class="klein-text einl">Beides steht im Shop weit oben. Der Snack der Woche endet von selbst, eine Aktion beendet ihr hier.</p>
+        <div class="card">${kopfzeile("Snack der Woche", "t-auf", t ? "Ändern" : "Auswählen")}
+        ${tp ? zeile(tp, `${preis(tp)} · bis ${datumVoll(t.bis)}${t.text ? `<br>${esc(t.text)}` : ""}`, '<button class="btn klein ghost" id="t-weg">Beenden</button>') : '<p class="klein-text">Gerade ist keiner ausgewählt.</p>'}</div>
+        <div class="card">${kopfzeile("Aktionen", "a-auf", "+ Aktion starten")}
+        ${aktionen.map(p => zeile(p, preis(p), kn("aktion", p.id, "Preis ändern") + kn("aktionweg", p.id, "Beenden"))).join("") || '<p class="klein-text">Gerade läuft keine Aktion.</p>'}</div>`,
+    };
+    return `<div class="chips" role="group" aria-label="Was möchtest du bearbeiten?">${[["artikel", "Alle Artikel"], ["tueten", "Snack-Tüten"], ["aktionen", "Aktionen"]].map(([k, x]) => `<button class="chip" data-teil="${k}" aria-pressed="${k === teil}">${x}</button>`).join("")}</div>${TEILE[teil]()}`;
   },
   bestand() {
     const l = start.produkte.filter(p => !p.inhalt);
@@ -166,12 +174,21 @@ function abrechnung() {
 }
 
 function zeichne() {
+  const vorher = scrollY;
   const leiste = tropfen($("reiter"));
   $("reiter").innerHTML = REITER.map(([k, t]) => { const n = k === "packen" ? best.filter(b => b.status === "neu").length : k === "wuensche" ? wuensche.filter(w => !w.frei).length : 0; return `<button class="chip" data-r="${k}" aria-pressed="${k === reiter}">${t}${n ? ` (${n})` : ""}</button>`; }).join("");
   leiste.nach();
   const p = start.pause;
   $("reiter").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
   $("main").innerHTML = (p ? `<div class="hinweis kz"><span><b>Der Shop ist geschlossen${p.bis ? ` bis ${datumVoll(p.bis)}` : ""}.</b> Niemand kann bestellen.</span><button class="btn klein" data-oeffnen>Wieder öffnen</button></div>` : "") + ANSICHT[reiter]();
+  if ($("suche")) suche();
+  const c = $("main").querySelector(".chips"); if (c?.querySelector("[data-teil]")) tropfen(c).nach();
+  scrollTo(0, vorher);   // nach dem Speichern an derselben Stelle weitermachen
+}
+function suche() {
+  gesucht = $("suche").value;
+  const s = gesucht.trim().toLowerCase();
+  for (const z of $("alle").children) z.classList.toggle("hidden", !z.dataset.name.includes(s));
 }
 
 const cent = text => { const e = text.trim().replace(",", "."); return /^\d{1,2}(\.\d{1,2})?$/.test(e) ? Math.round(e * 100) : 0; };
@@ -182,7 +199,7 @@ const euro = c => c ? (c / 100).toFixed(2).replace(".", ",") : "";
 const auswahl = (l, id) => `<option value="">Bitte wählen …</option>${l.map(p => `<option value="${esc(p.id)}" ${p.id === id ? "selected" : ""}>${esc(p.name)} (${eur(p.basis)})</option>`).join("")}`;
 const speichere = (p, neu) => ruf("produkt_speichern", { p_produkt: { id: p.id, name: p.name, cent: p.basis, kategorie: p.kategorie, bild: p.bild, aktion: p.aktion, aktion_cent: p.aktion_cent, inhalt: p.inhalt, ...neu } });
 /* pruefe(d) gibt einen Fehlertext zurück oder die Funktion, die speichert */
-function dialog(titel, felder, pruefe, text, mehr = "") {
+function dialog(titel, felder, pruefe, text, mehr = "", danach) {
   const d = document.createElement("dialog");
   d.innerHTML = `<h2>${esc(titel)}</h2><form novalidate style="margin-top:14px">${felder}<p class="fehler" role="alert"></p>
     <div class="akt"><button class="btn">Speichern</button><button type="button" class="btn ghost" data-zu>Abbrechen</button>${mehr}</div></form>`;
@@ -191,7 +208,7 @@ function dialog(titel, felder, pruefe, text, mehr = "") {
     e.preventDefault();
     const f = pruefe(d);
     d.querySelector(".fehler").textContent = typeof f === "string" ? f : "";
-    if (typeof f !== "string" && await aktion(e.submitter, f, text)) d.close();
+    if (typeof f !== "string" && await aktion(e.submitter, f, text)) { d.close(); danach?.(); }
   });
   d.addEventListener("close", () => d.remove());
   document.body.append(d); d.showModal();
@@ -199,20 +216,38 @@ function dialog(titel, felder, pruefe, text, mehr = "") {
 }
 const weg = p => p ? `<button type="button" class="link" data-weg="${esc(p.id)}">Löschen</button>` : "";
 
+const allergenText = ({ angaben: a }) => !a ? "Noch nicht geprüft" : `${esc(a.allergene.join(", ")) || "Keine"}${a.spuren.length ? `. Spuren: ${esc(a.spuren.join(", "))}` : ""}<br>${a.quelle ? "Online nachgeschlagen, noch nicht mit der Packung verglichen" : `Mit der Packung verglichen am ${datumVoll(a.am)}`}`;
+
 function artikelDialog(p) {
   const kats = [...new Set([...KATEGORIEN, ...start.produkte.map(x => x.kategorie)])].filter(k => k !== "Snack-Tüten");
   let bild = p?.bild ?? "";
+  let neueId = null;   // bleibt gleich, falls das Speichern beim ersten Mal nicht ganz klappt
+  const aktuell = () => start.produkte.find(x => x.id === p.id) ?? p;
   const d = dialog(p ? p.name : "Neuer Artikel", `
     <label for="p-n">Name</label><input id="p-n" maxlength="60" value="${esc(p?.name)}">
     <div class="felder"><div><label for="p-c">Preis in Euro</label><input id="p-c" inputmode="decimal" placeholder="1,50" value="${euro(p?.basis)}"></div>
     <div><label for="p-k">Kategorie</label><select id="p-k">${kats.map(k => `<option ${k === p?.kategorie ? "selected" : ""}>${esc(k)}</option>`).join("")}</select></div></div>
-    <label for="p-b">Foto (optional)</label><div class="foto"><span id="p-v">${bild ? `<img src="${esc(bild)}" alt="">` : "🍬"}</span><input id="p-b" type="file" accept="image/*"></div>`,
+    <label for="p-b">Foto (optional)</label><div class="foto"><span id="p-v">${bild ? `<img src="${esc(bild)}" alt="">` : "🍬"}</span><input id="p-b" type="file" accept="image/*"></div>
+    <div class="felder"><div><label for="p-s">Stück im Regal (optional)</label><input id="p-s" type="number" inputmode="numeric" min="0" max="9999" step="1" placeholder="keine Angabe" value="${p?.bestand ?? ""}"></div></div>
+    <div class="wahl" style="margin-bottom:8px"><label><input type="checkbox" role="switch" id="p-a" ${p?.aktion ? "checked" : ""}> Aktion: oben im Shop zeigen</label></div>
+    <div id="p-af" class="${p?.aktion ? "" : "hidden"}"><label for="p-ac">Aktionspreis in Euro (optional)</label><input id="p-ac" inputmode="decimal" placeholder="leer = normaler Preis" value="${euro(p?.aktion_cent)}"></div>
+    ${p ? `<div class="kz algz"><div><b>Allergene</b><br><span class="klein-text" id="p-al">${allergenText(p)}</span></div><button type="button" class="btn klein ghost" id="p-alb">Allergene bearbeiten</button></div>` : '<p class="klein-text" style="margin:8px 0">Die Allergene trägst du direkt nach dem Speichern ein.</p>'}`,
   d => {
     const name = $("p-n").value.trim(), preis = cent($("p-c").value);
     if (!name || !preis) return "Bitte Name und Preis eintragen, zum Beispiel 1,50.";
-    if (p?.aktion_cent >= preis) return `Der Preis muss über dem Aktionspreis (${eur(p.aktion_cent)}) liegen.`;
-    return () => speichere(p ?? { id: kennung(name), aktion: false, aktion_cent: null, inhalt: null }, { name, cent: preis, kategorie: $("p-k").value, bild });
-  }, "Gespeichert.", weg(p));
+    const aktion = $("p-a").checked, at = aktion ? $("p-ac").value.trim() : "", ac = cent(at);
+    if (at && !(ac && ac < preis)) return `Der Aktionspreis muss unter dem normalen Preis (${eur(preis)}) liegen.`;
+    if (!$("p-s").checkValidity()) return "Bei „Stück im Regal“ bitte eine ganze Zahl von 0 bis 9999 eintragen oder leer lassen.";
+    const bestand = $("p-s").value === "" ? null : +$("p-s").value;
+    neueId ??= p?.id ?? kennung(name);
+    return async () => {
+      await speichere(p ? aktuell() : { id: neueId, inhalt: null }, { name, cent: preis, kategorie: $("p-k").value, bild, aktion, aktion_cent: ac || null });
+      if (bestand !== (p?.bestand ?? null)) await ruf("bestand", { p_werte: [{ id: neueId, bestand }] });
+    };
+  }, "Gespeichert.", weg(p), () => p || allergenDialog(start.produkte.find(x => x.id === neueId)));
+  if (p) { const h = d.querySelector("h2"); h.tabIndex = -1; h.focus(); }   // sonst klappt am Handy sofort die Tastatur auf
+  d.querySelector("#p-a").onchange = e => { d.querySelector("#p-af").classList.toggle("hidden", !e.target.checked); };
+  if (p) d.querySelector("#p-alb").onclick = () => allergenDialog(aktuell(), () => { d.querySelector("#p-al").innerHTML = allergenText(aktuell()); });
   d.querySelector("#p-b").onchange = async e => {
     const datei = e.target.files[0]; if (!datei) return;
     try { bild = await verkleinere(datei); $("p-v").innerHTML = `<img src="${bild}" alt="">`; }
@@ -275,14 +310,14 @@ function tippDialog() {
 }
 
 /* Allergene von der Packung eintragen */
-function allergenDialog(p) {
+function allergenDialog(p, danach) {
   const d = document.createElement("dialog"), a = p.angaben;
   d.innerHTML = `<h2>${esc(p.name)}</h2><p>Übertrag, was auf der Packung steht. „Enthält“ ist in der Zutatenliste meist fett gedruckt, „Spuren“ steht darunter („Kann Spuren von … enthalten“).</p>
     <form novalidate><div class="allerg">${ALLERGENE.map((x, i) => `<label for="al-${i}">${x}</label><select id="al-${i}" data-al="${x}">${[["", "nein"], ["allergene", "enthält"], ["spuren", "Spuren"]].map(([k, t]) => `<option value="${k}" ${k && a?.[k].includes(x) ? "selected" : ""}>${t}</option>`).join("")}</select>`).join("")}</div>
     <div class="wahl"><label><input type="checkbox" id="al-v" ${a?.vegan ? "checked" : ""}> Vegan (steht auf der Packung)</label><label><input type="checkbox" id="al-h" ${a?.halal ? "checked" : ""}> Halal (steht auf der Packung)</label></div>
-    <div class="wahl"><label><input type="checkbox" id="al-ok"> Ich habe alles mit der Packung verglichen.</label></div><p class="fehler" role="alert"></p>
-    <div class="akt"><button class="btn">Speichern</button>${a ? '<button type="button" class="btn ghost" data-x="reset">Auf „nicht geprüft“ setzen</button>' : ""}<button type="button" class="btn ghost" data-x="zu">Abbrechen</button></div></form>`;
-  const speichern = async (knopf, p_angaben) => { if (await aktion(knopf, () => ruf("angaben", { p_id: p.id, p_angaben }), "Gespeichert.")) d.close(); };
+    <div class="wahl"><label><input type="checkbox" id="al-ok"> Ich habe alles mit der Packung verglichen.</label></div>${a ? '<button type="button" class="link" data-x="reset">Unsicher? Auf „nicht geprüft“ setzen</button>' : ""}<p class="fehler" role="alert"></p>
+    <div class="akt"><button class="btn">Speichern</button><button type="button" class="btn ghost" data-x="zu">Abbrechen</button></div></form>`;
+  const speichern = async (knopf, p_angaben) => { if (await aktion(knopf, () => ruf("angaben", { p_id: p.id, p_angaben }), "Gespeichert.")) { d.close(); danach?.(); } };
   d.addEventListener("click", e => { const x = e.target.dataset.x; if (x === "zu") d.close(); if (x === "reset") speichern(e.target, null); });
   d.addEventListener("submit", e => {
     e.preventDefault();
@@ -297,7 +332,7 @@ function allergenDialog(p) {
 /* ---------- Bedienung ---------- */
 $("reiter").addEventListener("click", async e => {
   const r = e.target.closest("[data-r]")?.dataset.r; if (!r) return;
-  reiter = r; history.replaceState(null, "", `#${r}`); 
+  reiter = r; teil = "artikel"; gesucht = ""; history.replaceState(null, "", `#${r}`); 
   if (r === "auswertung") await mitKnopf(null, ladeZeilen);
   zeichne(); scrollTo(0, 0);
 });
@@ -312,7 +347,7 @@ $("main").addEventListener("click", async e => {
   else if (t.id === "zu") { merkePause(null); zeichne(); scrollTo(0, 0); }
   else if (t.id === "kopieren") { const da = best.filter(b => schluessel(b) === pause.k && b.status === "abgeholt"); kopiere([titel(pause.k), ...zaehle(da).map(p => `${p.menge}× ${p.name}: ${eur(p.cent)}`), `Summe: ${eur(da.reduce((s, b) => s + b.summe_cent, 0))}`].join("\n")); }
   else if (t.id === "drucken") print();
-  else if (d.verf) aktion(t, () => ruf("verfuegbar", { p_id: d.verf, p_verfuegbar: !produkt(d.verf).verfuegbar }));
+  else if (d.teil) { teil = d.teil; zeichne(); }
   else if (d.bearb) { const p = produkt(d.bearb); p.inhalt ? tuetenDialog(p) : artikelDialog(p); }
   else if (t.id === "p-auf") artikelDialog();
   else if (t.id === "u-auf") tuetenDialog();
@@ -321,7 +356,6 @@ $("main").addEventListener("click", async e => {
   else if (d.aktion) aktionDialog(produkt(d.aktion));
   else if (d.aktionweg) aktion(t, () => speichere(produkt(d.aktionweg), { aktion: false, aktion_cent: null }), "Aktion beendet.");
   else if (d.oeffnen !== undefined) aktion(t, () => ruf("pause", { p_an: false, p_text: "", p_bis: null }), "Der Shop ist wieder offen.");
-  else if (d.ang) allergenDialog(produkt(d.ang));
   else if (d.erl) { const p = nichtDa[d.erl]; aktion(t, () => ruf("erlassen", { p_name: p.name, p_klasse: p.klasse }), p.bis ? "Sperre aufgehoben." : "Zählt nicht mehr."); }
   else if (t.id === "alle-weg") aktion(t, async () => { for (const b of best.filter(b => schluessel(b) === pause.k && OFFEN.includes(b.status))) await ruf("status", { p_id: b.id, p_status: "nicht_abgeholt" }); }, "Eingetragen.");
   else if (t.id === "t-weg") aktion(t, () => ruf("tipp", { p_produkt: null, p_cent: null, p_text: "", p_bis: null }), "Beendet.");
@@ -341,6 +375,17 @@ $("main").addEventListener("click", async e => {
   else if (t.id === "c-kop") kopiere(neueCodes.map(c => `${c.name}: ${c.code}`).join("\n"));
 });
 $("main").addEventListener("change", async e => {
+  const v = e.target.dataset.verf;
+  if (v) {
+    const p = start.produkte.find(x => x.id === v), an = e.target.checked;
+    const ok = await aktion(e.target, async () => {
+      await ruf("verfuegbar", { p_id: v, p_verfuegbar: an });
+      if (an && p.bestand === 0) await ruf("bestand", { p_werte: [{ id: v, bestand: null }] });   // sonst bliebe er wegen 0 Stück ausverkauft
+    }, `${p.name}: ${an ? "wieder bestellbar" : "im Shop ausverkauft"}.`);
+    if (!ok) zeichne();
+    $("main").querySelector(`[data-verf="${CSS.escape(v)}"]`)?.focus({ preventScroll: true });
+    return;
+  }
   const id = e.target.dataset.rolle; if (!id) return;
   const name = personen.find(p => p.id === id).name, rolle = e.target.value;
   if (rolle === "admin" && !await frage(`${name} zum Admin machen? Admins können alles ändern.`, "Zum Admin machen")) return zeichne();
@@ -392,9 +437,7 @@ $("main").addEventListener("submit", e => {
   }
 });
 $("main").addEventListener("input", e => {
-  if (e.target.id !== "suche") return;
-  const s = e.target.value.trim().toLowerCase();
-  for (const z of $("alle").children) z.classList.toggle("hidden", !z.dataset.name.includes(s));
+  if (e.target.id === "suche") suche();
 });
 document.addEventListener("click", async e => {   // Löschen steht in den Dialogen
   const id = e.target.dataset?.weg; if (!id) return;
@@ -402,6 +445,8 @@ document.addEventListener("click", async e => {   // Löschen steht in den Dialo
     && await aktion(e.target, () => ruf("produkt_loeschen", { p_id: id }), "Gelöscht.")) e.target.closest("dialog").close();
 });
 $("logout").onclick = abmelden;
+$("hilfeAuf").onclick = () => $("hilfe").showModal();
+$("hilfeZu").onclick = () => $("hilfe").close();
 
 /* ---------- Start ---------- */
 kopf();
@@ -415,7 +460,11 @@ function login(text = "") {
 }
 async function los() {
   if (!ich) return login();
-  try { await laden(); zeichne(); }
+  try {
+    await laden(); zeichne();
+    $("hilfeAuf").classList.remove("hidden");
+    if (ersterBesuch("team")) $("hilfe").showModal();
+  }
   catch (e) {
     if (!e.code) console.error(e);
     if (e.code === "P0401" || e.code === "P0403") { sitzung.setzen(null); kopf(); return login("Bitte melde dich neu an."); }

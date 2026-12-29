@@ -5,7 +5,7 @@ Snacks vorbestellen, in der Pause im Bistro abholen, dort bezahlen: https://rcsn
 | Seite | Für wen |
 |---|---|
 | `index.html` | Schülerinnen und Schüler: mit Name und Klasse anmelden, bestellen, stornieren, Beleg als PDF. Dazu Snack der Woche, Snack-Tüten, Allergenfilter, nochmal bestellen und Wünsche fürs Sortiment |
-| `team.html` | Team, Anmeldung mit Name und Code: Packliste, Ausgabe mit SumUp-Liste, Sortiment mit Aktionen und Snack-Tüten, Bestand, Wünsche, Shop pausieren. Admins zusätzlich: Auswertung, freie Tage und Teammitglieder |
+| `team.html` | Team, Anmeldung mit Name und Code: Packliste, Ausgabe mit SumUp-Liste, Artikel mit Aktionen und Snack-Tüten, Bestand, Wünsche, Shop pausieren. Admins zusätzlich: Auswertung, freie Tage und Teammitglieder |
 
 ## Abholzeiten
 
@@ -25,7 +25,7 @@ Schülerinnen und Schüler geben nur Name und Klasse ein. Das wird nicht geprüf
 
 ## Regeln im Shop
 
-- **Allergene:** Für 34 von 36 Artikeln am 29.12.2026 bei Herstellern oder Händlern nachgeschlagen, die Quelle steht in `js/sortiment.js` und im Shop beim Artikel. Das Team vergleicht sie unter „Sortiment“ mit der Packung, danach gilt dieser Eintrag. Ohne Angaben steht am Artikel „noch nicht geprüft“, und jeder Filter blendet ihn aus. Bitte nie schätzen.
+- **Allergene:** Für 34 von 36 Artikeln am 29.12.2026 bei Herstellern oder Händlern nachgeschlagen, die Quelle steht in `js/sortiment.js` und im Shop beim Artikel. Das Team vergleicht sie unter „Artikel“ mit der Packung, danach gilt dieser Eintrag. Ohne Angaben steht am Artikel „noch nicht geprüft“, und jeder Filter blendet ihn aus. Bitte nie schätzen.
 - **Abholung:** mit Name und Klasse, es gibt keinen Abholcode.
 - **Verschenken:** ist fertig, aber ausgeblendet. Einschalten mit `VERSCHENKEN: true` in `js/config.js`.
 - **E-Mail:** Das Feld an der Kasse gibt es nur im Testbetrieb und zeigt eine Vorschau. Verschickt wird noch nichts.
@@ -33,6 +33,8 @@ Schülerinnen und Schüler geben nur Name und Klasse ein. Das wird nicht geprüf
 - **Bestand:** Die Zahl trägt das Team von Hand ein, Bestellungen ändern sie nicht. 0 heißt ausverkauft.
 - **Nicht abgeholt:** Ab 2 Bestellungen in 60 Tagen ist der Name 14 Tage gesperrt. Weil Namen nicht geprüft werden, kann das auch Unschuldige treffen. Das Team hebt die Sperre unter „Ausgabe“ auf. Ausgefallene Termine zählen nicht.
 - **Auswertung:** Zählt nur abgeholte Online-Bestellungen. Nach 90 Tagen werden Namen und Nachrichten gelöscht, Artikel, Termin und Preis bleiben.
+
+- **Erklärung:** Bei der ersten Anmeldung zeigen Shop und Teambereich eine kurze Anleitung, später steht sie ganz unten. Nach dem Abmelden erscheint sie wieder, damit an gemeinsamen Laptops auch die nächste Person sie sieht. Wer die Sperre in `js/config.js` ändert, passt auch den Text in `index.html` an.
 
 ## Langsames WLAN und Schullaptops
 

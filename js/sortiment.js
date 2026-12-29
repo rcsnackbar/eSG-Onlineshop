@@ -14,7 +14,7 @@ const ANGABEN = {
   "corny-cookies": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse", "Eier"], false, "https://corny.com/de/produkte/corny-classic/corny-classic-cookies-cream"),
   "corny-erdbeer": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse"], false, "https://corny.com/de/produkte/corny-classic/corny-classic-erdbeer-joghurt"),
   "corny-milch": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse"], false, "https://corny.com/de/produkte/corny-milch/corny-milch-classic"),
-  "corny-dark-white": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse"], false, "https://corny.com/de/produkte/corny-milch-der-grosse/corny-milch-dark-white-der-grosse"),
+  "corny-dark-white": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse"], false, "https://corny.com/de/produkte/corny-milch/corny-milch-dark-white"),
   "ja-schoko-banane": n(["Gluten", "Milch"], ["Erdnüsse", "Schalenfrüchte", "Soja", "Sesam"], false, "https://www.rewe.de/shop/p/ja-muesli-riegel-schokolade-banane-8x25g/7224856"),
   "ja-erdnuss": n(["Gluten", "Erdnüsse", "Milch"], ["Schalenfrüchte", "Soja", "Sesam"], false, "https://www.rewe.de/shop/p/ja-muesli-riegel-erdnuss-suess-salzig-8x25g/9092513"),
   "ja-schoko": n(["Gluten", "Erdnüsse", "Milch"], ["Schalenfrüchte", "Soja", "Sesam"], false, "https://www.rewe.de/shop/p/ja-muesli-riegel-schokolade-8x25g/7228581"),
