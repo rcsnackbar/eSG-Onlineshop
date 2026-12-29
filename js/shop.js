@@ -167,6 +167,9 @@ function zeichneShop() {
   $("filterInfo").classList.toggle("hidden", !gefiltert());
   $("filterInfo").textContent = `${weg} von ${produkte.length} Artikeln ausgeblendet.${offeneAngaben ? ` Bei ${offeneAngaben} davon sind die Angaben noch nicht geprüft.` : ""}${filter.halal && !produkte.some(p => p.angaben?.halal) ? " Halal ist bisher bei keinem Artikel bestätigt." : ""}`;
   $("aktGrid").replaceChildren(...sicht.filter(p => p.aktion).map(karte));
+  const pl = CONFIG.PLAKAT, plP = pl && sicht.find(p => p.id === pl.produkt && p.aktion && da(p) && p.cent === pl.cent && p.ab === pl.ab);
+  $("plakat").classList.toggle("hidden", !plP);
+  if (plP && !$("plakat").firstChild) $("plakat").innerHTML = `<img src="${pl.bild}" alt="${esc(pl.text)}" width="1100" height="578" loading="lazy" decoding="async">`;
   $("aktBox").classList.toggle("hidden", !sicht.some(p => p.aktion));
   $("tueten").replaceChildren(...sicht.filter(p => p.teile).map(karte));
   $("tuetenBox").classList.toggle("hidden", !sicht.some(p => p.teile));
@@ -197,6 +200,7 @@ function zeichneSumme() {
     : zuWenig ? `Mindestbestellwert ${eur(CONFIG.MIN_CENT)}` : `${n} Artikel · bezahlt wird bei der Abholung`;
   $("zurKasse").disabled = !!gesperrt || !!pause || zuWenig || zuViel || !fenster.zeiten.length;
 }
+$("plakat").onclick = () => allergenFenster(produkte.find(p => p.id === CONFIG.PLAKAT.produkt));
 $("suche").addEventListener("input", e => { suchwort = schlicht(e.target.value) && e.target.value; zeichneShop(); });
 $("v-shop").addEventListener("click", async e => {
   const k = e.target.closest("[data-info], .img, .nm, .gross")?.closest("[data-p]");

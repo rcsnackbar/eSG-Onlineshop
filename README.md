@@ -30,7 +30,7 @@ Schülerinnen und Schüler geben nur Name und Klasse ein. Das wird nicht geprüf
 - **Verschenken:** ist fertig, aber ausgeblendet. Einschalten mit `VERSCHENKEN: true` in `js/config.js`.
 - **E-Mail:** Das Feld an der Kasse gibt es nur im Testbetrieb und zeigt eine Vorschau. Verschickt wird noch nichts.
 - **Preise:** Aktionen laufen, bis das Team sie beendet. Der Snack der Woche endet von selbst. Der Vergleichspreis einer Snack-Tüte ist die Summe der einzelnen Artikel.
-- **Erhältlich ab:** Artikel mit einem Datum sind vorher schon bestellbar, abholen kann man sie erst ab diesem Tag. Kinder Bueno startet so am 11.01.2027.
+- **Erhältlich ab:** Artikel mit einem Datum sind vorher schon bestellbar, abholen kann man sie erst ab diesem Tag. Kinder Bueno startet so am 11.01.2027, das Plakat dazu steht in `js/config.js` unter `PLAKAT`.
 - **Bestand:** Die Zahl trägt das Team von Hand ein, Bestellungen ändern sie nicht. 0 heißt ausverkauft.
 - **Nicht abgeholt:** Ab 2 Bestellungen in 60 Tagen ist der Name 14 Tage gesperrt. Weil Namen nicht geprüft werden, kann das auch Unschuldige treffen. Das Team hebt die Sperre unter „Ausgabe“ auf. Ausgefallene Termine zählen nicht.
 - **Auswertung:** Zählt nur abgeholte Online-Bestellungen. Nach 90 Tagen werden Namen und Nachrichten gelöscht, Artikel, Termin und Preis bleiben.
