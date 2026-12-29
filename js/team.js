@@ -1,4 +1,4 @@
-import { bewege, tropfen } from "./fluessig.js";
+import { bewege, klappeWeg, tropfen } from "./fluessig.js";
 import { CONFIG, TESTBETRIEB } from "./config.js";
 import { jetztLokal, KALENDER_BIS, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, stuecke } from "./sortiment.js";
@@ -54,7 +54,10 @@ async function laden() {
 const ladeZeilen = async () => { const h = jetztLokal().slice(0, 10), bis = ende(zeitraumWahl, h); zeilen = (await ruf("auswertung", { p_von: beginn(zeitraumWahl, h) })).filter(z => z.datum <= bis); };
 async function aktion(knopf, f, text) {
   const ok = await mitKnopf(knopf, async () => { await f(); await laden(); });
-  if (ok) { zeichne(); if (text) meldung(text); }
+  if (ok) {
+    if (["st", "wweg", "szu", "erl", "pweg"].some(k => k in knopf.dataset)) await klappeWeg(knopf.closest(".best, .pz"));   // die Zeile verschwindet aus dieser Liste
+    zeichne(); if (text) meldung(text);
+  }
   return ok;
 }
 
@@ -151,7 +154,7 @@ const ANSICHT = {
     return `<div class="chips kein-druck" role="group" aria-label="Zeitraum">${ZEITRAEUME.map(([k, t]) => `<button class="chip" data-zr="${k}" aria-pressed="${k === zeitraumWahl}">${t}</button>`).join("")}</div>
       ${!z.length && !beispiel ? `<div class="hinweis">In diesem Zeitraum wurde noch nichts abgeholt. <button class="link" id="a-bsp">Mit Beispieldaten ansehen</button></div>` : ""}
       ${auswertungHtml(z, zeitraumWahl, heute, beispiel)}
-      <div class="hinweis kein-druck"><b>Einmal im Monat sichern:</b> Bestellungen werden nach 60 Tagen gelöscht. Wähle Anfang des Monats „Letzter Monat“, lade die Datei herunter und legt sie bei euch ab. Namen stehen nicht darin.</div>
+      <div class="hinweis kein-druck"><b>Einmal im Monat sichern:</b> Bestellungen werden nach 60 Tagen gelöscht. Wählt Anfang des Monats „Letzter Monat“, ladet die Datei herunter und legt sie bei euch ab. Namen stehen nicht darin.</div>
       <div class="akt kein-druck"><button class="btn" id="drucken">Drucken oder als PDF sichern</button>${beispiel ? "" : '<button class="btn ghost" id="a-csv">Als CSV für Excel laden</button>'}</div>`;
   },
   kalender() {
@@ -221,7 +224,7 @@ function zeichne() {
   $("reiter").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
   $("main").innerHTML = (p ? `<div class="hinweis kz"><span><b>Der Shop ist geschlossen${p.bis ? ` bis ${datumVoll(p.bis)}` : ""}.</b> Niemand kann bestellen.</span><button class="btn klein" data-oeffnen>Wieder öffnen</button></div>` : "") + ANSICHT[reiter]();
   if ($("suche")) suche();
-  const c = $("main").querySelector(".chips"); if (c?.querySelector("[data-teil]")) tropfen(c).nach();
+  const c = $("main").querySelector(".chips"); if (c) tropfen(c).nach();   // ohne ihn stünde der gewählte Knopf weiß auf weiß
   scrollTo(0, vorher);   // nach dem Speichern an derselben Stelle weitermachen
 }
 function suche() {

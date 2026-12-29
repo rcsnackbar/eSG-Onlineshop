@@ -289,7 +289,11 @@ dialog form>.akt{align-items:center}dialog form>.akt .btn{padding-inline:14px}di
 /* Eigene Bestellungen, Suche, Betrag, Abhaken */
 #kontoAuf{color:var(--navy);text-align:left;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:600px){.nurbreit{display:none}}
-.suche{margin-bottom:20px}.suche input{margin:0;padding:14px 16px;border-radius:14px}
+/* Suche: zusammengerollt nur Lupe und Text, beim Antippen rollt sie sich auf */
+.suche{margin-bottom:20px}.suche input{margin:0;padding:14px 16px 14px 44px;border:0;background:#E9EDF4 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231B2B4C' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5 20.5 20.5'/%3E%3C/svg%3E") 14px 50%/20px no-repeat;clip-path:inset(0 calc(100% - 170px) 0 0 round 24px);transition:clip-path .32s cubic-bezier(.2,.8,.2,1);cursor:pointer}
+.suche input::placeholder{color:var(--navy);opacity:1;font-weight:600}
+.suche input:focus,.suche input:not(:placeholder-shown){clip-path:inset(0 0 0 0 round 14px);cursor:text}
+.suche input:focus{outline:0;box-shadow:inset 0 0 0 2px var(--navy)}
 .sucht #meineBox,.sucht #letzte,.sucht #tipp,.sucht #tuetenBox,.sucht #aktBox,.sucht #chips{display:none}.sucht #sortBox{margin-top:0;min-height:60vh}
 .leerung{grid-column:1/-1;color:#475569;margin:0}
 .konto{border-top:1px solid var(--bd)}#kontoListe{margin-top:14px}
@@ -319,3 +323,10 @@ input:-webkit-autofill,select:-webkit-autofill,textarea:-webkit-autofill{-webkit
 dialog{background:#fff}
 :where(a){color:var(--navy)}
 .zeit input:disabled{cursor:not-allowed}.zeit input:disabled+span{background:var(--lg);color:var(--mut);border-style:dashed}.zeit .rest{color:var(--or-text)}
+/* Platzhalter beim Laden */
+.nur-vorlesen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#laedt:has(.platz){padding:0}.platz i{display:block;background:#E9EDF4;border-radius:16px;height:250px}.platz .ph1{height:240px;border-radius:20px;margin-bottom:24px;background:#D5DCE8}.platz .ph3{width:170px;height:48px;border-radius:24px;margin-bottom:28px}.platz{animation:puls 1.4s ease-in-out infinite alternate}@keyframes puls{to{opacity:.55}}
+/* Herz bei den Wünschen, Zeile entfernen an der Kasse */
+.herz{width:18px;height:18px;margin:-3px 6px -3px 0;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}.herz .voll{fill:var(--or);stroke:var(--or);transform:scale(0);transform-origin:50% 55%;transform-box:view-box}[aria-pressed=true]>.herz .voll{transform:none}
+#wuensche .chip{flex:none;white-space:nowrap}
+.kz2{align-items:center}.kz2>span:first-child{flex:1;min-width:0}.raus{flex:none;width:44px;height:44px;margin:-8px -12px -8px -4px;border:0;background:none;color:var(--mut);font-size:1.4rem;line-height:1;cursor:pointer;border-radius:50%}.raus:hover{color:#9B2C2C;background:#FDE8E8}

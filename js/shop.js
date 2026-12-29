@@ -3,7 +3,7 @@ import { jetztLokal, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, PACKUNGSBILD } from "./sortiment.js";
 import { ruf, sitzung } from "./daten.js";
 import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, ersterBesuch, eur, frage, frei, gruppiere, klein, kopf, meldung, mitKnopf, ohneDoppelte, quelle, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
-import { bewege, fliege, konfetti, tropfen } from "./fluessig.js";
+import { bewege, fliege, klappeWeg, konfetti, tropfen } from "./fluessig.js";
 import { allergenFenster, allergenKnopf } from "./allergene.js";
 
 const STATUS = { neu: "Bestellt", gepackt: "Abholbereit", abgeholt: "Abgeholt", nicht_abgeholt: "Nicht abgeholt", storniert: "Storniert" };
@@ -97,9 +97,12 @@ $("kontoListe").addEventListener("click", async e => {
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("v-shop").classList.contains("hidden")) ladeMeine().catch(() => {}); });
 async function betreten() {
   kopf();
+  const platz = $("laedt").classList.contains("hidden") ? null : $("laedt");   // graue Platzhalter in der Form des Shops, bis er da ist
+  if (platz) platz.innerHTML = `<span class="nur-vorlesen">Der Shop wird geladen …</span><div class="platz" aria-hidden="true"><i class="ph1"></i><i class="ph3"></i><div class="grid">${"<i></i>".repeat(8)}</div></div>`;
   try {
     const meine = ruf("meine"); meine.catch(() => {});   // gleichzeitig anfragen, das spart bei schlechtem Netz einen Umlauf
     await laden(); await ladeMeine(meine); zeichneSumme(); zeige("v-shop"); tropfen($("chips")).nach();
+    if (platz) bewege($("v-shop"), [{ opacity: .3 }, { opacity: 1 }], 220);
     if (ersterBesuch("shop")) $("erkl").showModal();
     ladeWuensche().catch(() => { $("wuensche").innerHTML = '<p class="klein-text">Die Vorschläge konnten gerade nicht geladen werden.</p>'; });
   }
@@ -234,7 +237,7 @@ $("v-shop").addEventListener("click", async e => {
     bewege($("tot"), [{ transform: "scale(1.18)" }, { transform: "none" }]);
   }
   if (t.id === "wieder") nochmal(t);
-  if (t.dataset.w) mitKnopf(t, async () => { await ruf("stimme", { p_id: t.dataset.w, p_an: t.getAttribute("aria-pressed") !== "true" }); await ladeWuensche(); const neu = $("wuensche").querySelector(`[data-w="${t.dataset.w}"]`); neu?.focus(); bewege(neu, [{ transform: "scale(.86)" }, { transform: "none" }], 320); });
+  if (t.dataset.w) mitKnopf(t, async () => { await ruf("stimme", { p_id: t.dataset.w, p_an: t.getAttribute("aria-pressed") !== "true" }); await ladeWuensche(); const neu = $("wuensche").querySelector(`[data-w="${t.dataset.w}"]`); neu?.focus(); if (neu?.getAttribute("aria-pressed") === "true") bewege(neu.querySelector(".voll"), [{ transform: "scale(0)" }, { transform: "scale(1.25)", offset: .6 }, { transform: "none" }], 420); });
   if (t.dataset.konto) kontoAuf(t.dataset.konto);
 });
 document.addEventListener("error", e => { if (e.target.matches?.(".img img")) e.target.outerHTML = BILD_FEHLT; }, true);
@@ -263,10 +266,11 @@ $("filter").addEventListener("change", e => {
 });
 
 /* ---------- Wünsche ---------- */
+const HERZ = '<svg class="herz" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C5 15.6 2.8 12.3 2.8 8.7 2.8 5.9 4.9 4 7.3 4 9.3 4 11 5.1 12 7c1-1.9 2.7-3 4.7-3 2.400 0 4.500 1.9 4.500 4.7 0 3.600-2.200 6.9-9.200 11.8z"/><path class="voll" d="M12 20.5C5 15.6 2.8 12.3 2.8 8.7 2.8 5.9 4.9 4 7.3 4 9.3 4 11 5.1 12 7c1-1.9 2.7-3 4.7-3 2.400 0 4.500 1.9 4.500 4.7 0 3.600-2.200 6.9-9.200 11.8z"/></svg>';
 async function ladeWuensche() {
   const liste = await ruf("wuensche");
   $("wuensche").innerHTML = liste.map(w => `<div class="best"><div><b>${esc(w.text)}</b>${w.frei ? "" : '<br><span class="klein-text">Wartet auf das Team, nur du siehst das.</span>'}</div>
-    ${w.frei ? `<button class="chip" data-w="${w.id}" aria-pressed="${w.meine}" aria-label="${esc(w.text)}: ${w.meine ? "Stimme zurücknehmen" : "dafür stimmen"}, ${w.stimmen} Stimmen">${w.meine ? "✓ " : ""}Will ich auch · ${w.stimmen}</button>` : ""}</div>`).join("")
+    ${w.frei ? `<button class="chip" data-w="${w.id}" aria-pressed="${w.meine}" aria-label="${esc(w.text)}: ${w.meine ? "Stimme zurücknehmen" : "dafür stimmen"}, ${w.stimmen} Stimmen">${HERZ}Will ich auch · ${w.stimmen}</button>` : ""}</div>`).join("")
     || '<p class="klein-text">Noch keine Vorschläge. Mach den ersten!</p>';
 }
 $("f-wunsch").addEventListener("submit", async e => {
@@ -279,7 +283,7 @@ $("f-wunsch").addEventListener("submit", async e => {
 
 /* ---------- Kasse ---------- */
 function zeichneKasse() {
-  $("sum").innerHTML = imKorb().map(p => `<div class="row"><span><b>${korb[p.id]}×</b> ${esc(p.name)}${p.teile ? `<br><small class="klein-text">${p.teile.map(t => esc(t.name)).join(", ")}</small>` : ""}</span><span>${eur(korb[p.id] * p.cent)}</span></div>`).join("");
+  $("sum").innerHTML = imKorb().map(p => `<div class="row kz2"><span><b>${korb[p.id]}×</b> ${esc(p.name)}${p.teile ? `<br><small class="klein-text">${p.teile.map(t => esc(t.name)).join(", ")}</small>` : ""}</span><span>${eur(korb[p.id] * p.cent)}</span><button class="raus" data-raus="${p.id}" aria-label="${esc(p.name)} entfernen">×</button></div>`).join("");
   const spaet = imKorb().reduce((m, p) => abWann(p) > abWann(m) ? p : m, imKorb()[0]), zeiten = fenster.zeiten.filter(z => z.datum >= abWann(spaet));
   if (!zeiten.some(z => !voll(z) && `${z.datum}|${z.pause}` === zeit)) zeit = "";
   $("zeiten").innerHTML = (zeiten.length < fenster.zeiten.length ? `<p class="hinweis">${esc(spaet.name)} gibt es erst ab dem ${datumKurz(abWann(spaet))} ${zeiten.length ? "Deshalb fehlen frühere Pausen." : "Bis dahin gibt es noch keine wählbare Pause. Nimm den Artikel heraus oder bestell später."}</p>` : "") + (zeiten.length && zeiten.every(voll) ? `<p class="hinweis">Diese Pausen sind alle voll. Neue Abholzeiten gibt es wieder: ${zeitpunkt(fenster.schluss)}</p>` : "") + Object.entries(gruppiere(zeiten, z => z.datum)).map(([d, zs]) => `<div class="tag" role="group" aria-label="${esc(tagName(d))}"><h3>${esc(tagName(d))}</h3><div class="zeiten">${zs.map(z => {
@@ -296,6 +300,14 @@ $("mailBox").classList.toggle("hidden", !TESTBETRIEB);   // erst zeigen, wenn wi
 $("g-an").onchange = e => { $("geschenk").classList.toggle("hidden", !e.target.checked); if (e.target.checked) $("g-fuer").focus(); };
 ["g-an", "g-fuer", "g-text"].forEach(id => $(id).addEventListener("change", () => { bestellId = null; }));
 $("zurueck").onclick = () => zeige("v-shop");
+$("sum").addEventListener("click", async e => {
+  const id = e.target.dataset.raus; if (!id || !korb[id]) return;
+  delete korb[id]; bestellId = null; $("e-best").textContent = "";
+  await klappeWeg(e.target.closest(".row"));
+  zeichneShop();
+  if (!imKorb().length) { zeige("v-shop"); return meldung("Dein Warenkorb ist leer."); }
+  zeichneKasse(); $("sum").querySelector("button").focus();
+});
 $("zeiten").addEventListener("change", e => { zeit = e.target.value; bestellId = null; $("e-best").textContent = ""; });
 
 $("f-best").addEventListener("submit", async e => {
@@ -305,6 +317,7 @@ $("f-best").addEventListener("submit", async e => {
   if (p_geschenk && !p_geschenk.fuer) return err.textContent = "Bitte schreib auf, für wen das Geschenk ist.";
   const mail = $("mail").value.trim();
   if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return err.textContent = "Die E-Mail-Adresse ist unvollständig. Du kannst das Feld auch leer lassen.";
+  if (summe() < CONFIG.MIN_CENT) return err.textContent = `Der Mindestbestellwert ist ${eur(CONFIG.MIN_CENT)}. Leg im Sortiment noch etwas dazu.`;
   if (!zeit) return err.textContent = "Bitte wähle eine Pause für die Abholung.";
   const [datum, pause] = zeit.split("|");
   err.textContent = ""; go.disabled = true; go.textContent = "Wird übermittelt …"; go.setAttribute("aria-busy", "true");

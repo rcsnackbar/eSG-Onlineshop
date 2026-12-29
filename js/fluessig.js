@@ -55,3 +55,11 @@ export function konfetti(um) {
   }
   letztes.onfinish = () => k.remove();
 }
+/* Eine erledigte oder gelöschte Zeile klappt weg, die Zeilen darunter rücken nach. Danach neu zeichnen. */
+export async function klappeWeg(zeile) {
+  if (!zeile || ruhig.matches || document.hidden) return;
+  const weit = zeile.nextElementSibling ? zeile.nextElementSibling.offsetTop - zeile.offsetTop : 0, art = { duration: 240, easing: "ease-out", fill: "forwards" };
+  zeile.style.transformOrigin = "top";
+  for (let z = zeile.nextElementSibling; z; z = z.nextElementSibling) z.animate([{ transform: "none" }, { transform: `translateY(${-weit}px)` }], art);
+  await zeile.animate([{ transform: "none", opacity: 1 }, { opacity: 0, offset: .7 }, { transform: "scaleY(0)", opacity: 0 }], art).finished.catch(() => {});
+}
