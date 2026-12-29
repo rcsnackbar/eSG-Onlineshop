@@ -11,6 +11,12 @@
 <link rel="apple-touch-icon" href="bilder/app-180.png">
 <meta name="apple-mobile-web-app-title" content="Snackbar">
 <link rel="stylesheet" href="css/shop.css">
+<link rel="modulepreload" href="js/config.js">
+<link rel="modulepreload" href="js/kalender.js">
+<link rel="modulepreload" href="js/sortiment.js">
+<link rel="modulepreload" href="js/daten.js">
+<link rel="modulepreload" href="js/ui.js">
+<link rel="modulepreload" href="js/allergene.js">
 <script type="module" src="js/shop.js"></script>
 </head>
 <body>
@@ -22,6 +28,7 @@
 </header>
 
 <main>
+  <p class="klein-text" id="laedt" role="status">Der Shop wird geladen …</p>
   <section id="v-login" class="login hidden"><div class="card">
     <h2 style="text-align:center">Anmelden</h2>
     <form id="f-login" novalidate>
@@ -42,9 +49,9 @@
     <div class="card geschlossen hidden" id="pause" role="status"></div>
     <div class="hinweis hidden" id="gesperrt" role="status"></div>
     <div class="hinweis hidden" id="frei"></div>
-    <div class="card tipp hidden" id="tipp"></div>
     <div class="card hidden" id="meineBox"><h2>Meine Bestellungen</h2><div id="meine"></div></div>
     <div class="card letzte hidden" id="letzte"></div>
+    <div class="card tipp hidden" id="tipp"></div>
     <section class="abt" id="tuetenBox"><h2>Snack-Tüten</h2><p class="klein-text" style="margin:-8px 0 14px">Fertig gepackt und günstiger, als wenn du alles einzeln nimmst.</p><div class="grid drei" id="tueten"></div></section>
     <section class="abt" id="aktBox"><h2>Aktionen</h2><div class="grid" id="aktGrid"></div></section>
     <section class="abt"><h2>Sortiment</h2><div class="chips" id="chips" role="group" aria-label="Kategorie"></div>
@@ -53,7 +60,7 @@
         <p class="klein-text">Zeig mir nur Artikel <b>ohne</b> und ohne Spuren von:</p>
         <div class="wahl" id="filterA" role="group" aria-label="Ohne diese Allergene"></div></details>
       <p class="hinweis hidden" id="filterInfo" role="status"></p><div class="grid" id="grid"></div>
-      <p class="klein-text" style="margin-top:16px">Die Angaben zu Allergenen, vegan und halal schreibt das Team von der Packung ab. Rezepturen können sich ändern: Wenn du eine Allergie hast, lies vor dem Essen immer die Packung.</p></section>
+      <p class="klein-text" style="margin-top:16px">Tippe auf einen Artikel, dann siehst du seine Allergene und woher die Angaben stammen. Die meisten haben wir online nachgeschlagen und noch nicht mit der Packung verglichen. Rezepturen können sich ändern: Wenn du eine Allergie hast, lies vor dem Essen immer die Packung.</p></section>
     <div class="card"><h2>Was fehlt im Sortiment?</h2>
       <p class="klein-text" style="margin-bottom:14px">Stimm ab oder schlag etwas vor. Das Team schaut sich neue Vorschläge erst an, bevor alle sie sehen.</p>
       <div id="wuensche"></div>
@@ -70,10 +77,12 @@
     <div class="card"><h2>Abholung im Bistro</h2>
       <form id="f-best" novalidate>
         <div id="zeiten"></div>
-        <div class="wahl"><label><input type="checkbox" id="g-an"> 🎁 Das ist ein Geschenk</label></div>
+        <div id="g-box" class="hidden"><div class="wahl"><label><input type="checkbox" id="g-an"> 🎁 Das ist ein Geschenk</label></div>
         <div class="hidden" id="geschenk"><label for="g-fuer">Für wen? (Name und Klasse)</label><input id="g-fuer" maxlength="60" autocomplete="off" placeholder="z. B. Lea, 9a">
           <label for="g-text">Nachricht auf der Tüte (optional)</label><input id="g-text" maxlength="120" autocomplete="off" placeholder="z. B. Alles Gute zum Geburtstag!">
-          <p class="klein-text" style="margin-bottom:16px">Das Team schreibt Name und Nachricht auf die Tüte. Du holst sie ab, bezahlst und verschenkst sie selbst.</p></div>
+          <p class="klein-text" style="margin-bottom:16px">Das Team schreibt Name und Nachricht auf die Tüte. Du holst sie ab, bezahlst und verschenkst sie selbst.</p></div></div>
+        <div id="mailBox" class="hidden"><label for="mail">E-Mail für die Bestätigung (freiwillig)</label><input id="mail" type="email" autocomplete="email" maxlength="120" placeholder="name@beispiel.de">
+          <p class="klein-text" style="margin:-6px 0 16px">Mails werden noch nicht verschickt. Nach dem Bestellen siehst du eine Vorschau.</p></div>
         <button class="btn voll" id="go">Verbindlich bestellen</button>
         <p class="fehler" id="e-best" role="alert"></p>
         <p class="klein-text" id="schluss2"></p>
@@ -83,6 +92,7 @@
   <section id="v-done" class="hidden">
     <div id="fertig"></div>
     <div class="ticket" id="ticket"></div>
+    <div class="card hidden" id="mailVor"></div>
     <div class="akt" style="justify-content:center;margin-top:28px">
       <button class="btn" id="pdf">Bestellbestätigung (PDF)</button>
       <button class="btn ghost" id="nochmal">Zurück zum Shop</button></div>
@@ -105,10 +115,10 @@
   <h3>§ 1 Verbindlichkeit</h3><p>Jede abgeschickte Bestellung ist verbindlich. Bis zum Bestellschluss kannst du sie im Shop stornieren. Bezahlt wird bei der Abholung.</p>
   <h3>§ 2 Namensangabe</h3><p>Bestelle nur unter deinem eigenen Vor- und Nachnamen. Falsche Namen gelten als Täuschungsversuch.</p>
   <h3>§ 3 Täuschungsversuche</h3><p>Fremde Namen, gefälschte Bestätigungen und versuchter Betrug werden der Schulleitung gemeldet und führen zum dauerhaften Ausschluss.</p>
-  <h3>§ 4 Vorzeigepflicht</h3><p>Das Team kann bei Abholung den Abholcode, die Bestellbestätigung (PDF) oder den Schülerausweis verlangen.</p>
+  <h3>§ 4 Abholung</h3><p>Nenn beim Abholen deinen Namen und deine Klasse. Das Team kann zusätzlich die Bestellbestätigung (PDF) oder den Schülerausweis verlangen.</p>
   <h3>§ 5 Nicht abgeholt</h3><p>Wer innerhalb von 60 Tagen zwei Bestellungen nicht abholt, kann 14 Tage lang nichts bestellen. Das Team kann die Sperre aufheben, zum Beispiel wenn du krank warst.</p>
-  <h3>Allergene</h3><p>Das Team trägt Allergene von der Packung ein. Steht bei einem Artikel „noch nicht geprüft“, wissen wir nicht, was er enthält. Verbindlich ist immer die Packung.</p>
-  <h3>Datenschutz</h3><p>Gespeichert werden Name, Klasse und deine Bestellungen, bei Geschenken auch, für wen sie sind und deine Nachricht. Das braucht das Team, um deine Bestellung zu packen und auszugeben. Sehen können sie nur du auf diesem Gerät und das Team. Nach 90 Tagen werden alle Namen und Nachrichten aus der Bestellung gelöscht. Für die Auswertung bleiben nur Artikel, Termin und Preis. Bei Wünschen und Stimmen wird statt deines Namens nur ein Prüfwert gespeichert, damit niemand doppelt abstimmt. Damit du angemeldet bleibst, merkt sich dein Browser deine Anmeldung.</p>
+  <h3>Allergene</h3><p>Die Angaben sind bei Herstellern und Händlern nachgeschlagen oder vom Team mit der Packung verglichen. Was zutrifft, steht beim Artikel. Vegan und halal markieren wir nur, wenn es ausdrücklich belegt ist. Steht bei einem Artikel „noch nicht geprüft“, wissen wir nicht, was er enthält. Verbindlich ist immer die Packung.</p>
+  <h3>Datenschutz</h3><p>Gespeichert werden Name, Klasse und deine Bestellungen<span class="nur-geschenk hidden">, bei Geschenken auch, für wen sie sind und deine Nachricht</span>. Das braucht das Team, um deine Bestellung zu packen und auszugeben. Sehen können sie nur du auf diesem Gerät und das Team. Nach 90 Tagen werden alle Namen<span class="nur-geschenk hidden"> und Nachrichten</span> aus der Bestellung gelöscht. Für die Auswertung bleiben nur Artikel, Termin und Preis. Bei Wünschen und Stimmen wird statt deines Namens nur ein Prüfwert gespeichert, damit niemand doppelt abstimmt. Damit du angemeldet bleibst, merkt sich dein Browser deine Anmeldung. Bilder und Seiten des Shops hebt er auf, damit alles schneller lädt.</p>
   <button class="btn voll" style="margin-top:18px" id="agbZu">Schließen</button>
 </dialog>
 </body>

@@ -1,7 +1,49 @@
 /* Startsortiment. Im laufenden Betrieb ändert ihr Preise und Verfügbarkeit unter "Verwaltung";
    diese Liste füllt nur den Testbetrieb und die Datenbank beim ersten Einrichten. */
+
+/* Allergene, am 29.12.2026 online nachgeschlagen: enthält, Spuren, vegan, Quelle.
+   Nur eintragen, was eine Quelle belegt. Fehlt ein Artikel hier, steht im Shop „noch nicht geprüft“.
+   vegan ist nur true, wenn Hersteller oder Packung es ausdrücklich sagen. Halal war nirgends belegt.
+   Vergleicht das Team einen Artikel mit der Packung, ersetzt dessen Eintrag diesen hier. */
+const n = (allergene, spuren, vegan, quelle) => ({ allergene, spuren, vegan, halal: false, am: "2026-12-29", quelle });
+const ANGABEN = {
+  "pickup-original": n(["Gluten", "Milch", "Schalenfrüchte"], ["Eier"], false, "https://pickup.de/de/pickup-original"),
+  "pickup-milk": n(["Gluten", "Milch", "Schalenfrüchte"], ["Eier"], false, "https://pickup.de/de/pick-up-choco-milk"),
+  "pickup-caramel": n(["Gluten", "Milch", "Schalenfrüchte"], ["Eier"], false, "https://pickup.de/de/pick-up-salted-caramel"),
+  "corny-schoko-banane": n(["Gluten", "Erdnüsse", "Milch"], ["Schalenfrüchte"], false, "https://corny.com/de/produkte/corny-classic/corny-classic-schoko-banane"),
+  "corny-cookies": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse", "Eier"], false, "https://corny.com/de/produkte/corny-classic/corny-classic-cookies-cream"),
+  "corny-erdbeer": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse"], false, "https://corny.com/de/produkte/corny-classic/corny-classic-erdbeer-joghurt"),
+  "corny-milch": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse"], false, "https://corny.com/de/produkte/corny-milch-der-grosse/corny-milch-classic-der-grosse"),
+  "corny-dark-white": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse"], false, "https://corny.com/de/produkte/corny-milch-der-grosse/corny-milch-dark-white-der-grosse"),
+  "ja-schoko-banane": n(["Gluten", "Milch"], ["Erdnüsse", "Schalenfrüchte", "Soja", "Sesam"], false, "https://www.rewe.de/shop/p/ja-muesli-riegel-schokolade-banane-8x25g/7224856"),
+  "ja-erdnuss": n(["Gluten", "Erdnüsse", "Milch"], ["Schalenfrüchte", "Soja", "Sesam"], false, "https://www.rewe.de/shop/p/ja-muesli-riegel-erdnuss-suess-salzig-8x25g/9092513"),
+  "ja-schoko": n(["Gluten", "Erdnüsse", "Milch"], ["Schalenfrüchte", "Soja", "Sesam"], false, "https://www.rewe.de/shop/p/ja-muesli-riegel-schokolade-8x25g/7228581"),
+  "frucht-cranberry": n(["Gluten"], ["Soja", "Milch", "Erdnüsse", "Schalenfrüchte", "Sesam"], true, "https://www.rewe.de/shop/p/ja-fruchtschnitten-cranberry-kirsch-150g/8037873"),
+  "frucht-waldfrucht": n(["Gluten"], ["Soja", "Milch", "Erdnüsse", "Schalenfrüchte", "Sesam"], true, "https://www.rewe.de/shop/p/ja-fruchtschnitten-waldfrucht-150g/8025570"),
+  "skittles-original": n([], [], false, "https://www.rewe.de/shop/p/skittles-kaubonbons-fruits-38g/3137285"),
+  "skittles-sour": n([], [], true, "https://www.rewe.de/shop/p/skittles-kaubonbons-crazy-sours-38g/3137237"),
+  "mm-crispy": n(["Gluten", "Soja", "Milch"], ["Erdnüsse", "Schalenfrüchte"], false, "https://www.sinnesberger.at/product/datasheet/385912/inline"),
+  "mm-chocolate": n(["Soja", "Milch"], ["Erdnüsse", "Schalenfrüchte"], false, "https://salzburg.eurogast.at/product/datasheet/400375/inline"),
+  "mm-peanut": n(["Erdnüsse", "Milch", "Soja"], ["Schalenfrüchte"], false, "https://www.mueller.de/p/m-ms-peanut-45g-IPN2995732/"),
+  "himbeeren-dunkel": n(["Soja"], ["Schalenfrüchte", "Milch"], false, "https://www.supermarktcheck.de/product/497395-enerbio-ganze-himbeeren-in-zartbitterschokolade"),
+  "himbeeren-hell": n(["Milch", "Soja"], ["Schalenfrüchte"], false, "https://world.openfoodfacts.org/product/4068134229816"),
+  "dinkel-paprika": n(["Gluten"], ["Milch"], true, "https://mogli.de/products/mogli-dinkel-baellchen-paprika"),
+  "dinkel-tomate": n(["Gluten"], ["Milch", "Schalenfrüchte"], true, "https://mogli.de/products/mogli-dinkel-baellchen-tomate"),
+  "erdnuesse": n(["Erdnüsse"], ["Schalenfrüchte"], true, "https://www.ueltje.de/products/erdnuesse-geroestet-gesalzen"),
+  "studentenfutter": n(["Erdnüsse", "Schalenfrüchte"], [], false, "https://www.ueltje.de/products/studentenfutter-original-mit-rosinen"),
+  "dextro-waldfrucht": n([], [], true, "https://dextro-energy.com/de-us/pages/faq"),
+  "dextro-pfirsich": n([], [], true, "https://dextro-energy.com/de-us/pages/faq"),
+  "dextro-cola": n([], [], true, "https://dextro-energy.com/de-us/pages/faq"),
+  "dextro-kirsche": n([], [], true, "https://dextro-energy.com/de-us/pages/faq"),
+  "dextro-apfel": n([], [], true, "https://dextro-energy.com/de-us/pages/faq"),
+  "dextro-orange": n([], [], true, "https://dextro-energy.com/de-us/pages/faq"),
+  "alpro-schoko": n(["Soja"], [], true, "https://www.alpro.com/de-de/products/drinks/soya-chocolate-250ml"),
+  "apfelsaft": n([], [], false, "https://gueldenkron.de/marken/gueldenkron/apfel/"),
+  "orangensaft": n([], [], false, "https://gueldenkron.de/marken/gueldenkron/orange-100/"),
+  "multivitaminsaft": n([], [], false, "https://gueldenkron.de/marken/gueldenkron/multivitamin-50-mit-suessstoff/"),
+};
 const p = (id, name, cent, kategorie, aktion = false) =>
-  ({ id, name, cent, aktion_cent: null, kategorie, bild: `bilder/${id}.webp`, aktion, verfuegbar: true, bestand: null, angaben: null, inhalt: null });
+  ({ id, name, cent, aktion_cent: null, kategorie, bild: `bilder/${id}.webp`, aktion, verfuegbar: true, bestand: null, angaben: ANGABEN[id] ?? null, inhalt: null });
 
 /* Snack-Tüte: fertiges Paket aus mehreren Artikeln zum Festpreis */
 const tuete = (id, name, cent, inhalt) => ({ ...p(id, name, cent, "Snack-Tüten"), bild: "", inhalt });
@@ -10,8 +52,13 @@ export const stuecke = positionen => positionen.flatMap(x => x.inhalt ? x.inhalt
 
 export const KATEGORIEN = ["Snack-Tüten", "Riegel", "Süßes", "Snacks", "Traubenzucker", "Getränke"];
 /* Die 14 Allergene, die in der EU gekennzeichnet werden müssen. Dieselbe Liste steht in supabase/schema.sql.
-   Welche ein Artikel enthält, trägt das Team von der Packung ein. angaben: null = noch nicht geprüft. */
+   angaben eines Artikels: null = noch nicht geprüft, mit quelle = online nachgeschlagen, ohne quelle = mit der Packung verglichen. */
 export const ALLERGENE = ["Gluten", "Krebstiere", "Eier", "Fisch", "Erdnüsse", "Soja", "Milch", "Schalenfrüchte", "Sellerie", "Senf", "Sesam", "Sulfite", "Lupinen", "Weichtiere"];
+/* Hier zeigt das Bild die ganze Packung, verkauft wird aber einzeln. Lädt das Team ein eigenes Foto hoch, verschwindet der Hinweis. */
+export const PACKUNGSBILD = {
+  "bilder/ja-schoko-banane.webp": "1 Riegel", "bilder/ja-erdnuss.webp": "1 Riegel", "bilder/ja-schoko.webp": "1 Riegel",
+  "bilder/frucht-cranberry.webp": "1 Schnitte", "bilder/frucht-waldfrucht.webp": "1 Schnitte",
+};
 export const SORTIMENT = [
   p("pickup-original", "Pick Up Original", 50, "Riegel"),
   p("pickup-milk", "Pick Up Milk", 50, "Riegel"),

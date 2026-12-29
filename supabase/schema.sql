@@ -108,7 +108,6 @@ create table shop.sitzungen (
 
 create table shop.bestellungen (
   id uuid primary key,
-  code text not null,
   sitzung_id uuid references shop.sitzungen on delete set null,
   name text not null, klasse text not null,
   datum date not null, pause int not null references shop.pausen,
@@ -118,8 +117,7 @@ create table shop.bestellungen (
   geschenk jsonb,                    -- {fuer, nachricht}
   status text not null default 'neu' check (status in ('neu','gepackt','abgeholt','nicht_abgeholt','storniert')),
   erstellt timestamptz not null default now(),
-  erlassen boolean not null default false,   -- nicht abgeholt, zählt aber nicht für die Sperre
-  unique (datum, code)
+  erlassen boolean not null default false    -- nicht abgeholt, zählt aber nicht für die Sperre
 );
 create index on shop.bestellungen (sitzung_id);
 
@@ -392,16 +390,9 @@ begin
   select * into f from shop.abholfenster(shop.jetzt()) a where a.datum = p_datum and a.pause = p_pause;
   if f.datum is null then
     raise exception 'Diese Abholzeit ist nicht mehr wählbar. Bitte such dir eine neue aus.' using errcode = 'P0409'; end if;
-  loop
-    begin
-      insert into shop.bestellungen (id, code, sitzung_id, name, klasse, datum, pause, schluss, positionen, summe_cent, geschenk)
-      values (p_id, shop.zufall('ACDEFHJKMNPRTUVWXY34679', 4), r.id, r.name, r.klasse, p_datum, p_pause, f.schluss, pos, s, p_geschenk)
-      returning * into b;
-      exit;
-    exception when unique_violation then
-      if exists (select 1 from shop.bestellungen where id = p_id) then raise; end if;  -- sonst: Code vergeben, neuer Versuch
-    end;
-  end loop;
+  insert into shop.bestellungen (id, sitzung_id, name, klasse, datum, pause, schluss, positionen, summe_cent, geschenk)
+  values (p_id, r.id, r.name, r.klasse, p_datum, p_pause, f.schluss, pos, s, p_geschenk)
+  returning * into b;
   return shop.als_json(b);
 end $$;
 

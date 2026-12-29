@@ -32,7 +32,7 @@ async function laden() {
   if (admin) personen = await ruf("personen");
   const neu = best.filter(b => bekannt && !bekannt.has(b.id));
   bekannt = new Set(best.map(b => b.id));
-  if (neu.length) meldung(neu.length === 1 ? `Neue Bestellung ${neu[0].code} von ${neu[0].name}` : `${neu.length} neue Bestellungen`);
+  if (neu.length) meldung(neu.length === 1 ? `Neue Bestellung von ${neu[0].name} (${neu[0].klasse})` : `${neu.length} neue Bestellungen`);
   $("stand").textContent = `Stand ${jetztLokal().slice(11)} Uhr`;
 }
 const ladeZeilen = async () => { zeilen = await ruf("auswertung", { p_von: beginn(zeitraumWahl, jetztLokal().slice(0, 10)) }); };
@@ -44,7 +44,7 @@ async function aktion(knopf, f, text) {
 
 /* ---------- Ansichten ---------- */
 function bestellung(b, knoepfe) {
-  return `<div class="best"><span class="c">${esc(b.code)}</span><div><b>${esc(b.name)}</b> (${esc(b.klasse)}) <span class="st ${b.status}">${TEXT[b.status]}</span>
+  return `<div class="best"><div><b>${esc(b.name)}</b> (${esc(b.klasse)}) <span class="st ${b.status}">${TEXT[b.status]}</span>
     ${b.entfaellt ? '<span class="st warn">Ausgabe fällt aus</span>' : ""}<br>${esc(artikel(b))}${b.geschenk ? `<div class="gesch">🎁 Geschenk, auf die Tüte schreiben: <b>Für ${esc(b.geschenk.fuer)}</b>${b.geschenk.nachricht ? ` „${esc(b.geschenk.nachricht)}“` : ""}</div>` : ""}</div><span class="sum">${eur(b.summe_cent)}</span><div class="akt">${knoepfe}</div></div>`;
 }
 const st = (b, s, text, art = "ghost") => `<button class="btn klein ${art}" data-st="${s}" data-id="${b.id}">${text}</button>`;
@@ -79,7 +79,7 @@ const ANSICHT = {
   },
   sortiment() {
     const einzeln = start.produkte.filter(p => !p.inhalt), tueten = start.produkte.filter(p => p.inhalt), aktionen = einzeln.filter(p => p.aktion);
-    const offen = einzeln.filter(p => !p.angaben).length, t = start.tipp, tp = t && start.produkte.find(p => p.id === t.produkt);
+    const offen = einzeln.filter(p => !p.angaben).length, online = einzeln.filter(p => p.angaben?.quelle).length, t = start.tipp, tp = t && start.produkte.find(p => p.id === t.produkt);
     const preis = p => `${p.cent < p.normal ? `<s>${eur(p.normal)}</s> ` : ""}<b>${eur(p.cent)}</b>`;
     const zeile = (p, info, knoepfe) => `<div class="pz ${p.verfuegbar ? "" : "aus"}" data-name="${esc(p.name.toLowerCase())}">${p.bild ? `<img src="${esc(p.bild)}" alt="" loading="lazy">` : `<span class="ph klein">${p.inhalt ? "🛍️" : "🍬"}</span>`}
         <div><b>${esc(p.name)}</b> ${p.verfuegbar ? "" : '<span class="st warn">Ausverkauft</span>'}<br><span class="klein-text">${info}</span></div><div class="akt">${knoepfe}</div></div>`;
@@ -92,9 +92,9 @@ const ANSICHT = {
         ${aktionen.map(p => zeile(p, preis(p), kn("aktion", p.id, "Preis ändern") + kn("aktionweg", p.id, "Beenden"))).join("") || '<p class="klein-text">Gerade läuft keine Aktion.</p>'}</div>
       <div class="card">${kopfzeile("Snack-Tüten", "u-auf", "+ Neue Tüte")}
         ${tueten.map(p => zeile(p, `${preis(p)}<br>${p.teile.map(x => esc(x.name)).join(" + ")}`, kn("bearb", p.id, "Bearbeiten") + verf(p))).join("") || '<p class="klein-text">Noch keine Tüten.</p>'}</div>
-      ${offen ? `<div class="hinweis"><b>Bei ${offen} von ${einzeln.length} Artikeln fehlen die Allergene.</b> Nimm die Packung zur Hand und tippe beim Artikel auf „Allergene“. Bis dahin steht im Shop „noch nicht geprüft“.</div>` : ""}
+      ${offen || online ? `<div class="hinweis">${offen ? `<b>Bei ${offen} von ${einzeln.length} Artikeln fehlen die Allergene.</b> Im Shop steht dort „noch nicht geprüft“. ` : ""}${online ? `<b>${online} sind nur online nachgeschlagen.</b> ` : ""}Nimm bei Gelegenheit die Packung zur Hand, tippe beim Artikel auf „Allergene“ und vergleich.</div>` : ""}
       <div class="card">${kopfzeile("Alle Artikel", "p-auf", "+ Neuer Artikel")}<input id="suche" type="search" placeholder="Artikel suchen" aria-label="Artikel suchen">
-        <div id="alle">${einzeln.map(p => zeile(p, `${preis(p)} · ${esc(p.kategorie)}<br>${p.angaben ? `Geprüft am ${datumVoll(p.angaben.am)}: ${esc(p.angaben.allergene.join(", ")) || "keine Allergene"}` : "Allergene noch nicht geprüft"}`,
+        <div id="alle">${einzeln.map(p => zeile(p, `${preis(p)} · ${esc(p.kategorie)}<br>${p.angaben ? `${p.angaben.quelle ? "Online nachgeschlagen" : "Mit Packung verglichen"} am ${datumVoll(p.angaben.am)}: ${esc(p.angaben.allergene.join(", ")) || "keine Allergene"}` : "Allergene noch nicht geprüft"}`,
           kn("bearb", p.id, "Bearbeiten") + kn("ang", p.id, "Allergene") + verf(p))).join("")}</div></div>`;
   },
   bestand() {

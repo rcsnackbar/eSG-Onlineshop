@@ -52,8 +52,8 @@ test("Datenbank", { skip }, async t => {
   });
   await t.test("Bestellen, doppelt senden, prüfen", () => {
     const n = uuid(), b = ruf("bestellen", sMia, n, pos, z.datum, z.pause, 300);
-    assert.equal(b.summe_cent, 300); assert.match(b.code, /^[A-Z0-9]{4}$/); assert.equal(b.stornierbar, true);
-    assert.equal(ruf("bestellen", sMia, n, pos, z.datum, z.pause, 300).code, b.code);
+    assert.equal(b.summe_cent, 300); assert.equal(b.id, n); assert.equal(b.stornierbar, true);
+    assert.equal(ruf("bestellen", sMia, n, pos, z.datum, z.pause, 300).id, n);
     assert.equal(ruf("meine", sMia).bestellungen.length, 1);
     // Gleicher Name auf anderem Gerät: sieht nichts und kann nichts stornieren
     const fremd = ruf("anmelden", "Mia Muster", "8b").token;
@@ -146,8 +146,8 @@ test("Datenbank", { skip }, async t => {
     ruf("pause", sTim, true, "", "2020-01-01"); assert.equal(ruf("start").pause, null);   // abgelaufen, von selbst wieder offen
     ruf("pause", sTim, false, "", null);
   });
-  await t.test("Allergene: ungeprüft bis zum Eintrag, nur gültige Angaben", () => {
-    assert.ok(ruf("start").produkte.every(p => p.angaben === null));
+  await t.test("Allergene: Eintrag des Teams ersetzt den nachgeschlagenen, nur gültige Angaben", () => {
+    assert.match(artikel("mm-peanut").angaben.quelle, /^https/); assert.equal(artikel("bananenchips").angaben, null);
     const a = { allergene: ["Milch"], spuren: ["Soja"], vegan: false, halal: false };
     scheitert(() => ruf("angaben", sMia, "mm-peanut", a), /neu an/);
     scheitert(() => ruf("angaben", sTim, "mm-peanut", { ...a, spuren: ["Quatsch"] }), /Ungültige/);

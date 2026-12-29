@@ -30,7 +30,12 @@ test("Snack-Tüten sind günstiger als einzeln und bestehen aus Artikeln im Sort
   }
   assert.deepEqual(stuecke([{ id: "t", menge: 2, inhalt: [{ id: "a" }] }, { id: "a", menge: 1 }]).map(x => [x.id, x.menge]), [["a", 2], ["a", 1]]);
 });
-test("Allergenliste in JavaScript und SQL gleich, kein Artikel vorab als geprüft eingetragen", () => {
+test("Allergenliste in JavaScript und SQL gleich, Angaben nur mit Quelle", () => {
   assert.ok(readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8").includes(JSON.stringify(ALLERGENE)));
-  assert.equal(ALLERGENE.length, 14); assert.ok(SORTIMENT.every(p => p.angaben === null));
+  assert.equal(ALLERGENE.length, 14); 
+  for (const { id, angaben: a } of SORTIMENT) if (a) {
+    assert.match(a.quelle, /^https:\/\//, id); assert.ok([...a.allergene, ...a.spuren].every(x => ALLERGENE.includes(x)), id);
+    assert.ok(!a.spuren.some(x => a.allergene.includes(x)), id); assert.ok(!a.vegan || !["Milch", "Eier", "Fisch"].some(x => a.allergene.includes(x)), id);
+  }
+  assert.deepEqual(SORTIMENT.filter(p => !p.angaben && !p.inhalt).map(p => p.id), ["bananenchips", "reiswaffel-schoko", "reiswaffel-weiss"]);
 });

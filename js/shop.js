@@ -1,9 +1,9 @@
 import { CONFIG, TESTBETRIEB } from "./config.js";
 import { jetztLokal, PAUSEN, plusTage } from "./kalender.js";
-import { ALLERGENE, KATEGORIEN } from "./sortiment.js";
+import { ALLERGENE, KATEGORIEN, PACKUNGSBILD } from "./sortiment.js";
 import { ruf, sitzung } from "./daten.js";
 import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, eur, frage, frei, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
-import { belegPdf } from "./beleg.js";
+import { allergenFenster, allergenKnopf } from "./allergene.js";
 
 const STATUS = { neu: "Bestellt", gepackt: "Abholbereit", abgeholt: "Abgeholt", nicht_abgeholt: "Nicht abgeholt", storniert: "Storniert" };
 const BILD_FEHLT = '<span class="ph">🍬</span>';
@@ -12,7 +12,7 @@ const filter = { ohne: new Set(), vegan: false, halal: false };   // bleibt nur 
 let letzteBest = null;   // für „Nochmal bestellen“
 let bestellId = null;   // bleibt bei erneutem Senden gleich, damit nichts doppelt ankommt
 
-const zeige = id => { ["v-login", "v-shop", "v-co", "v-done"].forEach(v => $(v).classList.toggle("hidden", v !== id)); scrollTo(0, 0); };
+const zeige = id => { $("laedt").classList.add("hidden"); ["v-login", "v-shop", "v-co", "v-done"].forEach(v => $(v).classList.toggle("hidden", v !== id)); scrollTo(0, 0); };
 const imKorb = () => produkte.filter(p => korb[p.id]);
 const summe = () => imKorb().reduce((s, p) => s + p.cent * korb[p.id], 0);
 
@@ -41,17 +41,17 @@ function kuerzen() {
   }
   return neu;
 }
-async function ladeMeine() {
-  const { bestellungen, gesperrt_bis } = await ruf("meine");
+async function ladeMeine(antwort = ruf("meine")) {
+  const { bestellungen, gesperrt_bis } = await antwort;
   gesperrt = gesperrt_bis;
   $("gesperrt").classList.toggle("hidden", !gesperrt);
   $("gesperrt").innerHTML = gesperrt ? `<b>Du kannst bis zum ${datumVoll(gesperrt)} nichts bestellen,</b> weil unter deinem Namen mehrere Bestellungen nicht abgeholt wurden. Stimmt das nicht oder warst du krank? Dann sprich das Team an.` : "";
   letzteBest = bestellungen.find(b => b.status !== "storniert") ?? null;
   $("letzte").classList.toggle("hidden", !letzteBest || !!gesperrt || !!pause);
-  $("letzte").innerHTML = letzteBest ? `<div><b>Zuletzt bestellt</b><br><span class="klein-text">${esc(artikel(letzteBest))}</span></div><button class="btn" id="wieder">Nochmal bestellen</button>` : "";
+  $("letzte").innerHTML = letzteBest ? `<div class="lz" aria-hidden="true">${letzteBest.positionen.flatMap(x => x.inhalt ?? [x]).map(x => produkte.find(p => p.id === x.id)).filter(p => p?.bild).slice(0, 6).map(p => bild(p, true)).join("")}</div><div><b>Zuletzt bestellt</b><br><span class="klein-text">${esc(artikel(letzteBest))}</span></div><button class="btn" id="wieder">Nochmal bestellen</button>` : "";
   const liste = bestellungen.filter(b => b.stornierbar || b.datum >= jetztLokal().slice(0, 10) && b.status !== "storniert");
   $("meineBox").classList.toggle("hidden", !liste.length);
-  $("meine").innerHTML = liste.map(b => `<div class="best"><span class="c">${esc(b.code)}</span>
+  $("meine").innerHTML = liste.map(b => `<div class="best">
     <div><b>${esc(tagName(b.datum))} · ${b.pause}. Pause (${PAUSEN[b.pause].von} Uhr)</b>
       <span class="st ${b.entfaellt ? "warn" : b.status}">${b.entfaellt ? "Fällt aus" : STATUS[b.status]}</span><br>${b.geschenk ? `🎁 Für ${esc(b.geschenk.fuer)}: ` : ""}${esc(artikel(b))} · ${eur(b.summe_cent)}
       ${b.entfaellt ? '<br>An diesem Termin ist keine Ausgabe. Frag bitte beim Team nach.' : ""}</div>
@@ -59,7 +59,11 @@ async function ladeMeine() {
 }
 async function betreten() {
   kopf();
-  try { await laden(); await Promise.all([ladeMeine(), ladeWuensche()]); zeichneSumme(); zeige("v-shop"); }
+  try {
+    const meine = ruf("meine"); meine.catch(() => {});   // gleichzeitig anfragen, das spart bei schlechtem Netz einen Umlauf
+    await laden(); await ladeMeine(meine); zeichneSumme(); zeige("v-shop");
+    ladeWuensche().catch(() => { $("wuensche").innerHTML = '<p class="klein-text">Die Vorschläge konnten gerade nicht geladen werden.</p>'; });
+  }
   catch (e) {
     if (e.code === "P0401") { sitzung.setzen(null); kopf(); zeige("v-login"); }
     else { zeige("v-login"); $("e-login").textContent = e.code ? e.message : "Der Shop konnte nicht geladen werden."; if (!e.code) console.error(e); }
@@ -67,15 +71,13 @@ async function betreten() {
 }
 
 /* ---------- Sortiment ---------- */
-const angaben = p => p.angaben
-  ? `<div class="ang">${p.angaben.vegan ? '<span class="st gepackt">Vegan</span> ' : ""}${p.angaben.halal ? '<span class="st gepackt">Halal</span> ' : ""}
-    ${p.angaben.allergene.length ? `Enthält: <b>${esc(p.angaben.allergene.join(", "))}</b>` : "Keine Allergene angegeben"}${p.angaben.spuren.length ? `<br>Spuren möglich: ${esc(p.angaben.spuren.join(", "))}` : ""}</div>`
-  : '<div class="ang offen">Allergene noch nicht geprüft</div>';
 const menge = (p, n) => `<div class="qty"><button data-d="-1" aria-label="${esc(p.name)}: weniger" ${n ? "" : "disabled"}>−</button><b>${n}</b>
     <button data-d="1" aria-label="${esc(p.name)}: mehr" ${n < hoechstens(p) ? "" : "disabled"}>+</button></div>`;
 const preis = p => `<div class="pr">${p.cent < p.normal ? `<s aria-label="statt ${eur(p.normal)}">${eur(p.normal)}</s> ` : ""}${eur(p.cent)}</div>`;
-const bild = p => p.bild ? `<img src="${esc(p.bild)}" alt="" loading="lazy" decoding="async">`
+/* Was oben steht, wird zuerst geladen (vorn), der Rest erst beim Scrollen */
+const bild = (p, vorn) => p.bild ? `<img src="${esc(p.bild)}" alt="" ${vorn ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`
   : p.teile ? p.teile.map(t => t.bild ? `<img src="${esc(t.bild)}" alt="" loading="lazy" decoding="async">` : BILD_FEHLT).join("") : BILD_FEHLT;
+const einzeln = p => PACKUNGSBILD[p.bild] ? `<div class="einzeln">Einzeln: ${PACKUNGSBILD[p.bild]}</div>` : "";
 const inhalt = p => p.teile ? `<div class="inh">${p.teile.map(t => esc(t.name)).join(" + ")}</div>` : "";
 const knapp = p => da(p) && frei(p) <= 3 ? `<div class="knapp">Nur noch wenige da</div>` : "";
 
@@ -90,17 +92,17 @@ function karte(p) {
   d.dataset.p = p.id;
   d.innerHTML = `${!da(p) ? '<span class="bdg red">Ausverkauft</span>' : p.cent < p.normal ? `<span class="bdg gruen">${eur(p.normal - p.cent)} günstiger</span>` : p.aktion ? '<span class="bdg">Aktion</span>' : ""}
     <div class="img${p.teile ? " tuete" : ""}">${bild(p)}</div>
-    <div class="nm">${esc(p.name)}</div>${inhalt(p)}${preis(p)}${knapp(p)}${angaben(p)}${menge(p, n)}`;
+    <div class="nm">${esc(p.name)}</div>${einzeln(p)}${inhalt(p)}${preis(p)}${knapp(p)}${allergenKnopf(p)}${menge(p, n)}`;
   return d;
 }
 /* 3D-Tüte aus Papier: zeigt, was drin ist. Nur transform, läuft also auch auf langsamen Geräten flüssig. */
-const tuete3d = (liste, schild) => `<div class="t3d" aria-hidden="true"><div class="tk"><div class="hi"></div>
-  ${liste.filter(p => p?.bild).slice(0, 3).map((p, i) => `<img class="sn s${i}" src="${esc(p.bild)}" alt="">`).join("")}
-  <div class="se"></div><div class="vo"><div class="schild">${schild}</div></div></div></div>`;
+const tuete3d = liste => `<div class="t3d" aria-hidden="true"><div class="tk"><div class="hi"></div>
+  ${liste.filter(p => p?.bild).slice(0, 3).map((p, i) => `<img class="sn s${i}" src="${esc(p.bild)}" alt="" fetchpriority="high" decoding="async">`).join("")}
+  <div class="se"></div><div class="vo"><div class="schild"><img src="bilder/app-192.png" alt=""></div></div></div></div>`;
 let held = "";
 function zeichneHeld() {
   const l = [tipp && produkte.find(p => p.id === tipp.produkt), ...produkte.filter(p => p.aktion), ...produkte].filter(p => p && da(p) && p.bild);
-  const neu = tuete3d([...new Set(l)], '<img src="bilder/app-192.png" alt="">');
+  const neu = tuete3d([...new Set(l)]);
   if (neu !== held) $("heldTuete").innerHTML = held = neu;   // nur neu bauen, wenn sich etwas ändert, sonst liefe die Animation jedes Mal
 }
 function zeichneTipp() {
@@ -109,7 +111,7 @@ function zeichneTipp() {
   if (!p) return;
   $("tipp").dataset.p = p.id;
   $("tipp").innerHTML = `<div class="img${p.teile ? " tuete" : ""}">${bild(p)}</div>
-    <div><h2>Snack der Woche</h2><div class="gross">${esc(p.name)}</div>${inhalt(p)}${tipp.text ? `<p>${esc(tipp.text)}</p>` : ""}${angaben(p)}</div>
+    <div><h2>Snack der Woche</h2><div class="gross">${esc(p.name)}</div>${inhalt(p)}${tipp.text ? `<p>${esc(tipp.text)}</p>` : ""}${einzeln(p)}${allergenKnopf(p)}</div>
     <div class="kauf">${p.cent < p.normal ? `<span class="bdg gruen">${eur(p.normal - p.cent)} günstiger</span>` : ""}${preis(p)}${knapp(p)}${menge(p, n)}<small class="klein-text">bis ${datumKurz(tipp.bis)}</small></div>`;
 }
 function zeichneShop() {
@@ -120,7 +122,7 @@ function zeichneShop() {
   const sicht = produkte.filter(passt), weg = produkte.length - sicht.length, offeneAngaben = produkte.filter(p => !p.angaben).length;
   $("filterN").textContent = gefiltert() ? " (aktiv)" : "";
   $("filterInfo").classList.toggle("hidden", !gefiltert());
-  $("filterInfo").textContent = `${weg} von ${produkte.length} Artikeln ausgeblendet.${offeneAngaben ? ` Bei ${offeneAngaben} davon sind die Angaben noch nicht geprüft.` : ""}`;
+  $("filterInfo").textContent = `${weg} von ${produkte.length} Artikeln ausgeblendet.${offeneAngaben ? ` Bei ${offeneAngaben} davon sind die Angaben noch nicht geprüft.` : ""}${filter.halal && !produkte.some(p => p.angaben?.halal) ? " Halal ist bisher bei keinem Artikel bestätigt." : ""}`;
   $("aktGrid").replaceChildren(...sicht.filter(p => p.aktion).map(karte));
   $("aktBox").classList.toggle("hidden", !sicht.some(p => p.aktion));
   $("tueten").replaceChildren(...sicht.filter(p => p.teile).map(karte));
@@ -149,6 +151,8 @@ function zeichneSumme() {
   $("zurKasse").disabled = !!gesperrt || !!pause || zuWenig || zuViel || !fenster.zeiten.length;
 }
 $("v-shop").addEventListener("click", async e => {
+  const k = e.target.closest("[data-info], .img, .nm, .gross")?.closest("[data-p]");
+  if (k) return allergenFenster(produkte.find(p => p.id === k.dataset.p));
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.k) { kategorie = t.dataset.k; zeichneShop(); $("chips").querySelector("[aria-pressed=true]").focus(); }
   if (t.dataset.d) {
@@ -220,6 +224,9 @@ function zeichneKasse() {
 $("zurKasse").onclick = e => mitKnopf(e.currentTarget, async () => {
   await laden(); $("e-best").textContent = ""; if (!imKorb().length) return; zeichneKasse(); zeige("v-co");
 }).then(zeichneSumme);
+$("g-box").classList.toggle("hidden", !CONFIG.VERSCHENKEN);
+document.querySelectorAll(".nur-geschenk").forEach(x => x.classList.toggle("hidden", !CONFIG.VERSCHENKEN));
+$("mailBox").classList.toggle("hidden", !TESTBETRIEB);   // erst zeigen, wenn wirklich Mails verschickt werden
 $("g-an").onchange = e => { $("geschenk").classList.toggle("hidden", !e.target.checked); if (e.target.checked) $("g-fuer").focus(); };
 ["g-an", "g-fuer", "g-text"].forEach(id => $(id).addEventListener("change", () => { bestellId = null; }));
 $("zurueck").onclick = () => zeige("v-shop");
@@ -230,6 +237,8 @@ $("f-best").addEventListener("submit", async e => {
   const err = $("e-best"), go = $("go");
   const p_geschenk = $("g-an").checked ? { fuer: $("g-fuer").value.trim(), nachricht: $("g-text").value.trim() } : null;
   if (p_geschenk && !p_geschenk.fuer) return err.textContent = "Bitte schreib auf, für wen das Geschenk ist.";
+  const mail = $("mail").value.trim();
+  if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return err.textContent = "Die E-Mail-Adresse ist unvollständig. Du kannst das Feld auch leer lassen.";
   if (!zeit) return err.textContent = "Bitte wähle eine Pause für die Abholung.";
   const [datum, pause] = zeit.split("|");
   err.textContent = ""; go.disabled = true; go.textContent = "Wird übermittelt …";
@@ -242,7 +251,7 @@ $("f-best").addEventListener("submit", async e => {
     benachrichtigen(letzte);
     korb = {}; zeit = ""; bestellId = null;
     $("g-an").checked = false; $("g-fuer").value = $("g-text").value = ""; $("geschenk").classList.add("hidden");
-    ticket(letzte); zeige("v-done");
+    ticket(letzte); mailVorschau(letzte, mail); zeige("v-done");
   } catch (x) {
     if (x.code === "P0401") { sitzung.setzen(null); kopf(); zeige("v-login"); $("e-login").textContent = x.message; }
     else {
@@ -258,21 +267,30 @@ function benachrichtigen(b) {
   if (TESTBETRIEB || !CONFIG.FORMSPREE_ID) return;
   fetch(`https://formspree.io/f/${CONFIG.FORMSPREE_ID}`, {
     method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, keepalive: true,
-    body: JSON.stringify({ _subject: `Neue Bestellung ${b.code}`, Abholung: `${datumVoll(b.datum)}, ${b.pause}. Pause`, Bestellung: artikel(b), Summe: eur(b.summe_cent) }),
+    body: JSON.stringify({ _subject: "Neue Bestellung", Abholung: `${datumVoll(b.datum)}, ${b.pause}. Pause`, Bestellung: artikel(b), Summe: eur(b.summe_cent) }),
   }).catch(() => {});
 }
 
 function ticket(b) {
   const drin = b.positionen.flatMap(x => x.inhalt ?? [x]).map(x => produkte.find(p => p.id === x.id));
-  $("fertig").innerHTML = `${tuete3d(drin, `<b>${esc(b.code)}</b>`)}<h2>Bestellt! Das ist dein Abholcode.</h2>`;
+  $("fertig").innerHTML = `${tuete3d(drin)}<h2>Bestellt!</h2><p>Nenn beim Abholen deinen Namen und deine Klasse.</p>`;
   $("ticket").innerHTML = `<h3>RC SNACKBAR eSG</h3><div style="text-align:center;font-size:.8rem">Bestellbestätigung</div><hr>
-    <div style="text-align:center;font-size:.8rem">Dein Abholcode</div><div class="code">${esc(b.code)}</div><hr>
-    <div style="font-size:.85rem;line-height:1.5">${esc(b.name)} (${esc(b.klasse)})<br>Abholung im Bistro:<br><b>${esc(tagName(b.datum))}<br>${b.pause}. Pause, ${PAUSEN[b.pause].von} Uhr</b>${b.geschenk ? `<br>Geschenk für: <b>${esc(b.geschenk.fuer)}</b>` : ""}</div><hr>
+    <div style="font-size:.85rem;line-height:1.5"><b>${esc(b.name)} (${esc(b.klasse)})</b><br>Abholung im Bistro:<br><b>${esc(tagName(b.datum))}<br>${b.pause}. Pause, ${PAUSEN[b.pause].von} Uhr</b>${b.geschenk ? `<br>Geschenk für: <b>${esc(b.geschenk.fuer)}</b>` : ""}</div><hr>
     ${b.positionen.map(p => `<div class="row" style="font-size:.85rem"><span>${p.menge}x ${esc(p.name)}</span><span style="white-space:nowrap">${eur(p.menge * p.cent)}</span></div>`).join("")}<hr>
     <div class="row"><b>GESAMT</b><b>${eur(b.summe_cent)}</b></div><hr>
-    <div style="font-size:.75rem;text-align:center">Bezahlung bei Abholung.<br>Nenn beim Abholen deinen Code.<br>Danke für deine Bestellung!</div>`;
+    <div style="font-size:.75rem;text-align:center">Bezahlung bei Abholung.<br>Danke für deine Bestellung!</div>`;
 }
-$("pdf").onclick = e => mitKnopf(e.currentTarget, () => belegPdf(letzte));
+/* So sähe die Bestätigung aus. Es wird nichts verschickt und die Adresse nicht gespeichert. */
+function mailVorschau(b, an) {
+  $("mailVor").classList.toggle("hidden", !an);
+  $("mailVor").innerHTML = an ? `<h2>So sähe deine Mail aus</h2><p class="hinweis"><b>Das ist nur eine Vorschau.</b> Es wurde keine Mail verschickt, und deine Adresse wurde nicht gespeichert.</p>
+    <div class="mail"><div class="mk"><b>RC Snackbar eSG</b><br>An: ${esc(an)}<br>Betreff: Deine Vorbestellung für ${esc(datumKurz(b.datum))}, ${b.pause}. Pause</div>
+      <div class="mt"><p>Hallo ${esc(b.name.split(" ")[0])},</p><p>deine Bestellung ist angekommen. Du kannst sie am <b>${esc(datumVoll(b.datum))} in der ${b.pause}. Pause (${PAUSEN[b.pause].von} Uhr)</b> im Bistro abholen.</p>
+        ${b.positionen.map(p => `<div class="row"><span>${p.menge}× ${esc(p.name)}</span><span>${eur(p.menge * p.cent)}</span></div>`).join("")}
+        <div class="row"><b>Gesamt</b><b>${eur(b.summe_cent)}</b></div>
+        <p>Nenn beim Abholen deinen Namen und deine Klasse. Bezahlt wird vor Ort. Bis zum Bestellschluss kannst du im Shop kostenlos stornieren.</p><p>Bis bald im Bistro<br>dein Snackbar-Team</p></div></div>` : "";
+}
+$("pdf").onclick = e => mitKnopf(e.currentTarget, async () => (await import("./beleg.js")).belegPdf(letzte));
 $("nochmal").onclick = betreten;
 
 /* ---------- Anmelden ---------- */
@@ -291,7 +309,7 @@ $("f-login").addEventListener("submit", async e => {
 });
 $("logout").onclick = async () => {
   // Bestellungen hängen an dieser Anmeldung, nach dem Abmelden sind sie hier nicht mehr abrufbar
-  if (!$("meine").children.length || await frage("Abmelden? Deine Bestellungen bleiben gültig, du siehst sie hier aber nicht mehr. Merk dir den Abholcode.", "Abmelden")) abmelden();
+  if (!$("meine").children.length || await frage("Abmelden? Deine Bestellungen bleiben gültig, du siehst sie hier aber nicht mehr. Merk dir den Abholtermin.", "Abmelden")) abmelden();
 };
 /* ---------- Als App auf den Startbildschirm ---------- */
 let installieren = null;
@@ -305,4 +323,5 @@ $("appZu").onclick = () => $("app").close();
 $("agbAuf").onclick = () => $("agb").showModal();
 $("agbZu").onclick = () => $("agb").close();
 
+navigator.serviceWorker?.register("sw.js").catch(() => {});   // nur fürs schnellere Laden, der Shop geht auch ohne
 sitzung.lesen() ? betreten() : (kopf(), zeige("v-login"));

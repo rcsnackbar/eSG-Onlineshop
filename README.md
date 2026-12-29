@@ -4,7 +4,7 @@ Snacks vorbestellen, in der Pause im Bistro abholen, dort bezahlen: https://rcsn
 
 | Seite | Für wen |
 |---|---|
-| `index.html` | Schülerinnen und Schüler: mit Name und Klasse anmelden, bestellen, stornieren, Beleg als PDF. Dazu Snack der Woche, Snack-Tüten, Allergenfilter, nochmal bestellen, verschenken und Wünsche fürs Sortiment |
+| `index.html` | Schülerinnen und Schüler: mit Name und Klasse anmelden, bestellen, stornieren, Beleg als PDF. Dazu Snack der Woche, Snack-Tüten, Allergenfilter, nochmal bestellen und Wünsche fürs Sortiment |
 | `team.html` | Team, Anmeldung mit Name und Code: Packliste, Ausgabe mit SumUp-Liste, Sortiment mit Aktionen und Snack-Tüten, Bestand, Wünsche, Shop pausieren. Admins zusätzlich: Auswertung, freie Tage und Teammitglieder |
 
 ## Abholzeiten
@@ -25,11 +25,20 @@ Schülerinnen und Schüler geben nur Name und Klasse ein. Das wird nicht geprüf
 
 ## Regeln im Shop
 
-- **Allergene:** Das Team trägt sie unter „Sortiment“ von der Packung ein. Ohne Eintrag steht am Artikel „noch nicht geprüft“, und jeder Filter blendet ihn aus. Bitte nie schätzen.
+- **Allergene:** Für 34 von 37 Artikeln am 29.12.2026 bei Herstellern oder Händlern nachgeschlagen, die Quelle steht in `js/sortiment.js` und im Shop beim Artikel. Das Team vergleicht sie unter „Sortiment“ mit der Packung, danach gilt dieser Eintrag. Ohne Angaben steht am Artikel „noch nicht geprüft“, und jeder Filter blendet ihn aus. Bitte nie schätzen.
+- **Abholung:** mit Name und Klasse, es gibt keinen Abholcode.
+- **Verschenken:** ist fertig, aber ausgeblendet. Einschalten mit `VERSCHENKEN: true` in `js/config.js`.
+- **E-Mail:** Das Feld an der Kasse gibt es nur im Testbetrieb und zeigt eine Vorschau. Verschickt wird noch nichts.
 - **Preise:** Aktionen laufen, bis das Team sie beendet. Der Snack der Woche endet von selbst. Der Vergleichspreis einer Snack-Tüte ist die Summe der einzelnen Artikel.
 - **Bestand:** Die Zahl trägt das Team von Hand ein, Bestellungen ändern sie nicht. 0 heißt ausverkauft.
 - **Nicht abgeholt:** Ab 2 Bestellungen in 60 Tagen ist der Name 14 Tage gesperrt. Weil Namen nicht geprüft werden, kann das auch Unschuldige treffen. Das Team hebt die Sperre unter „Ausgabe“ auf. Ausgefallene Termine zählen nicht.
 - **Auswertung:** Zählt nur abgeholte Online-Bestellungen. Nach 90 Tagen werden Namen und Nachrichten gelöscht, Artikel, Termin und Preis bleiben.
+
+## Langsames WLAN und Schullaptops
+
+Bilder sind zusammen rund 0,5 MB groß. Oben Sichtbares und die zuletzt bestellten Artikel laden zuerst, der Rest beim Scrollen. Beim zweiten Besuch kommen die Bilder aus dem Speicher des Geräts (`sw.js`).
+
+**Bildrechte:** Die Produktbilder stammen von Herstellern und Händlern, eine Erlaubnis liegt nicht vor. Vor dem Start klären oder durch eigene Fotos ersetzen. Bei den ja!-Riegeln und Fruchtschnitten zeigt das Bild noch die ganze Packung.
 
 ## Testbetrieb und echter Betrieb
 
@@ -47,7 +56,7 @@ Kostenlose Supabase-Projekte pausieren, wenn sie etwa eine Woche nicht benutzt w
 ## Ändern
 
 - **Preise, Artikel, Aktionen, Tüten, Teammitglieder, freie Tage:** im Teambereich, nicht im Code.
-- **Neues Produktbild:** beim Artikel auf „Bearbeiten“ und ein Foto auswählen. Es wird automatisch verkleinert.
+- **Neues Produktbild:** beim Artikel auf „Bearbeiten“ und ein Foto auswählen. Es wird automatisch verkleinert. Tauschst du eine Datei in `bilder/` unter gleichem Namen aus, erhöhe `STAND` in `sw.js`, sonst zeigen Geräte das alte Bild.
 - **Pausen, Packtermine, Ferien:** in `js/kalender.js` und in der Datenbank (Tabellen im Schema `shop`). Ein Test prüft, dass beide gleich rechnen.
 - **Klassen, Bestellwert:** `js/config.js`, Bestellwert auch in `shop.einstellungen`.
 

@@ -5,7 +5,7 @@ import { ALLERGENE, SORTIMENT, stuecke } from "./sortiment.js";
 import { abholfenster, faelltAus, festeSchliessungen, jetztLokal, plusTage } from "./kalender.js";
 import { Fehler } from "./daten.js";
 
-const ORT = "rc-snackbar-testdaten-v3";
+const ORT = "rc-snackbar-testdaten-v4";
 const norm = s => String(s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const zufall = (zeichen, n) => Array.from(crypto.getRandomValues(new Uint32Array(n)), x => zeichen[x % zeichen.length]).join("");
 const nr = () => crypto.randomUUID();
@@ -124,7 +124,7 @@ const FUNKTIONEN = {
     const f = abholfenster(jetztLokal(), d.schliessungen);
     if (!f.zeiten.some(z => z.datum === a.p_datum && z.pause === a.p_pause)) throw new Fehler("Diese Abholzeit ist nicht mehr wählbar. Bitte such dir eine neue aus.", "P0409");
     const b = {
-      id: a.p_id, code: zufall("ACDEFHJKMNPRTUVWXY34679", 4), token: a.p_token, name: p.name, klasse: p.klasse,
+      id: a.p_id, token: a.p_token, name: p.name, klasse: p.klasse,
       datum: a.p_datum, pause: a.p_pause, schluss: f.schluss, positionen, summe_cent, geschenk: a.p_geschenk, status: "neu", erstellt: new Date().toISOString(),
     };
     d.bestellungen.push(b);

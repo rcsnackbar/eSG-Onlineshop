@@ -12,6 +12,9 @@ export const CONFIG = {
   MIN_CENT: 100,
   MAX_CENT: 2150,
 
+  // „Das ist ein Geschenk“ an der Kasse. false = ausgeblendet, true = wieder da.
+  VERSCHENKEN: false,
+
   // Bestand: bis zu so vielen Stück ist ein Artikel im Teambereich als knapp markiert
   KNAPP_AB: 5,
   // Sperre: ab 2 nicht abgeholten Bestellungen in 60 Tagen, 14 Tage lang. Auch in shop.einstellungen.
