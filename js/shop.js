@@ -3,6 +3,7 @@ import { jetztLokal, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, PACKUNGSBILD } from "./sortiment.js";
 import { ruf, sitzung } from "./daten.js";
 import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, eur, frage, frei, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
+import { bewege, tropfen } from "./fluessig.js";
 import { allergenFenster, allergenKnopf } from "./allergene.js";
 
 const STATUS = { neu: "Bestellt", gepackt: "Abholbereit", abgeholt: "Abgeholt", nicht_abgeholt: "Nicht abgeholt", storniert: "Storniert" };
@@ -61,7 +62,7 @@ async function betreten() {
   kopf();
   try {
     const meine = ruf("meine"); meine.catch(() => {});   // gleichzeitig anfragen, das spart bei schlechtem Netz einen Umlauf
-    await laden(); await ladeMeine(meine); zeichneSumme(); zeige("v-shop");
+    await laden(); await ladeMeine(meine); zeichneSumme(); zeige("v-shop"); tropfen($("chips")).nach();
     ladeWuensche().catch(() => { $("wuensche").innerHTML = '<p class="klein-text">Die Vorschläge konnten gerade nicht geladen werden.</p>'; });
   }
   catch (e) {
@@ -117,7 +118,9 @@ function zeichneTipp() {
 function zeichneShop() {
   const kats = [...new Set([...KATEGORIEN, ...produkte.map(p => p.kategorie)])].filter(k => produkte.some(p => p.kategorie === k));
   if (!kats.includes(kategorie)) kategorie = "Alle";
+  const leiste = tropfen($("chips"));
   $("chips").innerHTML = ["Alle", ...kats].map(k => `<button class="chip" data-k="${esc(k)}" aria-pressed="${k === kategorie}">${esc(k)}</button>`).join("");
+  if (!$("v-shop").classList.contains("hidden")) leiste.nach();
   zeichneTipp(); zeichneHeld();
   const sicht = produkte.filter(passt), weg = produkte.length - sicht.length, offeneAngaben = produkte.filter(p => !p.angaben).length;
   $("filterN").textContent = gefiltert() ? " (aktiv)" : "";
@@ -163,13 +166,16 @@ $("v-shop").addEventListener("click", async e => {
     // Alle Karten, denn eine Tüte kann einem anderen Artikel das letzte Stück wegnehmen
     document.querySelectorAll("[data-p]").forEach(k => {
       const q = produkte.find(x => x.id === k.dataset.p), m = korb[q.id] || 0;
-      k.classList.toggle("in", m > 0); k.querySelector(".qty b").textContent = m; k.querySelector('[data-d="-1"]').disabled = !m; k.querySelector('[data-d="1"]').disabled = m >= hoechstens(q);
+      const zahl = k.querySelector(".qty b");
+      if (zahl.textContent !== String(m)) bewege(zahl, [{ transform: `translateY(${+t.dataset.d * 14}px)`, opacity: 0 }, { transform: "none", opacity: 1 }]);
+      k.classList.toggle("in", m > 0); zahl.textContent = m; k.querySelector('[data-d="-1"]').disabled = !m; k.querySelector('[data-d="1"]').disabled = m >= hoechstens(q);
     });
     if (t.disabled) t.parentElement.querySelector(n ? '[data-d="-1"]' : '[data-d="1"]').focus();
     zeichneSumme();
+    bewege($("tot"), [{ transform: "scale(1.18)" }, { transform: "none" }]);
   }
   if (t.id === "wieder") nochmal(t);
-  if (t.dataset.w) mitKnopf(t, async () => { await ruf("stimme", { p_id: t.dataset.w, p_an: t.getAttribute("aria-pressed") !== "true" }); await ladeWuensche(); $("wuensche").querySelector(`[data-w="${t.dataset.w}"]`)?.focus(); });
+  if (t.dataset.w) mitKnopf(t, async () => { await ruf("stimme", { p_id: t.dataset.w, p_an: t.getAttribute("aria-pressed") !== "true" }); await ladeWuensche(); const neu = $("wuensche").querySelector(`[data-w="${t.dataset.w}"]`); neu?.focus(); bewege(neu, [{ transform: "scale(.86)" }, { transform: "none" }], 320); });
   if (t.dataset.storno && await frage("Diese Bestellung wirklich stornieren?", "Stornieren"))
     if (await mitKnopf(t, async () => { await ruf("stornieren", { p_id: t.dataset.storno }); await ladeMeine(); })) meldung("Bestellung storniert.");
 });
@@ -189,7 +195,7 @@ async function nochmal(knopf) {
 }
 
 /* ---------- Allergenfilter ---------- */
-$("filterE").innerHTML = [["vegan", "Nur vegan"], ["halal", "Nur halal"]].map(([k, t]) => `<label><input type="checkbox" data-e="${k}"> ${t}</label>`).join("");
+$("filterE").innerHTML = [["vegan", "Nur vegan"], ["halal", "Nur halal"]].map(([k, t]) => `<label><input type="checkbox" role="switch" data-e="${k}"> ${t}</label>`).join("");
 $("filterA").innerHTML = ALLERGENE.map(a => `<label><input type="checkbox" value="${a}"> ${a}</label>`).join("");
 $("filter").addEventListener("change", e => {
   const t = e.target;
@@ -241,7 +247,7 @@ $("f-best").addEventListener("submit", async e => {
   if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return err.textContent = "Die E-Mail-Adresse ist unvollständig. Du kannst das Feld auch leer lassen.";
   if (!zeit) return err.textContent = "Bitte wähle eine Pause für die Abholung.";
   const [datum, pause] = zeit.split("|");
-  err.textContent = ""; go.disabled = true; go.textContent = "Wird übermittelt …";
+  err.textContent = ""; go.disabled = true; go.textContent = "Wird übermittelt …"; go.setAttribute("aria-busy", "true");
   try {
     bestellId ??= crypto.randomUUID();
     letzte = await ruf("bestellen", {
@@ -259,7 +265,7 @@ $("f-best").addEventListener("submit", async e => {
       if (!x.code) console.error(x);
       if (x.code?.startsWith("P0")) { await laden().catch(() => {}); zeichneKasse(); }
     }
-  } finally { go.disabled = false; go.textContent = "Verbindlich bestellen"; }
+  } finally { go.disabled = false; go.removeAttribute("aria-busy"); go.textContent = "Verbindlich bestellen"; }
 });
 
 /* Mail ans Team über Formspree. Ohne Namen und Klasse, die stehen nur im Teambereich. */

@@ -1,3 +1,4 @@
+import { tropfen } from "./fluessig.js";
 import { CONFIG, TESTBETRIEB } from "./config.js";
 import { jetztLokal, KALENDER_BIS, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, stuecke } from "./sortiment.js";
@@ -165,7 +166,9 @@ function abrechnung() {
 }
 
 function zeichne() {
+  const leiste = tropfen($("reiter"));
   $("reiter").innerHTML = REITER.map(([k, t]) => { const n = k === "packen" ? best.filter(b => b.status === "neu").length : k === "wuensche" ? wuensche.filter(w => !w.frei).length : 0; return `<button class="chip" data-r="${k}" aria-pressed="${k === reiter}">${t}${n ? ` (${n})` : ""}</button>`; }).join("");
+  leiste.nach();
   const p = start.pause;
   $("reiter").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
   $("main").innerHTML = (p ? `<div class="hinweis kz"><span><b>Der Shop ist geschlossen${p.bis ? ` bis ${datumVoll(p.bis)}` : ""}.</b> Niemand kann bestellen.</span><button class="btn klein" data-oeffnen>Wieder öffnen</button></div>` : "") + ANSICHT[reiter]();

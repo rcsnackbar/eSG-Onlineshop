@@ -56,9 +56,10 @@ export function frage(text, ja) {
 /* Führt eine Aktion mit gesperrtem Knopf aus und zeigt Fehler als Meldung. true = geklappt */
 export async function mitKnopf(knopf, aktion) {
   if (knopf) knopf.disabled = true;
+  const dauert = knopf && setTimeout(() => knopf.setAttribute("aria-busy", "true"), 250);   // erst zeigen, wenn es wirklich dauert
   try { await aktion(); return true; }
   catch (e) { if (!e.code) console.error(e); meldung(e.code ? e.message : "Das hat nicht geklappt. Lade die Seite neu und versuch es noch einmal."); return false; }
-  finally { if (knopf) knopf.disabled = false; }
+  finally { clearTimeout(dauert); if (knopf) { knopf.disabled = false; knopf.removeAttribute("aria-busy"); } }
 }
 
 export function kopf() {
