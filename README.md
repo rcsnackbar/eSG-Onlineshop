@@ -25,7 +25,7 @@ Schülerinnen und Schüler geben nur Name und Klasse ein. Das wird nicht geprüf
 
 ## Regeln im Shop
 
-- **Allergene:** Für 34 von 37 Artikeln am 29.12.2026 bei Herstellern oder Händlern nachgeschlagen, die Quelle steht in `js/sortiment.js` und im Shop beim Artikel. Das Team vergleicht sie unter „Sortiment“ mit der Packung, danach gilt dieser Eintrag. Ohne Angaben steht am Artikel „noch nicht geprüft“, und jeder Filter blendet ihn aus. Bitte nie schätzen.
+- **Allergene:** Für 34 von 36 Artikeln am 29.12.2026 bei Herstellern oder Händlern nachgeschlagen, die Quelle steht in `js/sortiment.js` und im Shop beim Artikel. Das Team vergleicht sie unter „Sortiment“ mit der Packung, danach gilt dieser Eintrag. Ohne Angaben steht am Artikel „noch nicht geprüft“, und jeder Filter blendet ihn aus. Bitte nie schätzen.
 - **Abholung:** mit Name und Klasse, es gibt keinen Abholcode.
 - **Verschenken:** ist fertig, aber ausgeblendet. Einschalten mit `VERSCHENKEN: true` in `js/config.js`.
 - **E-Mail:** Das Feld an der Kasse gibt es nur im Testbetrieb und zeigt eine Vorschau. Verschickt wird noch nichts.

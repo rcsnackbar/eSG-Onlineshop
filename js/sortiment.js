@@ -13,7 +13,7 @@ const ANGABEN = {
   "corny-schoko-banane": n(["Gluten", "Erdnüsse", "Milch"], ["Schalenfrüchte"], false, "https://corny.com/de/produkte/corny-classic/corny-classic-schoko-banane"),
   "corny-cookies": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse", "Eier"], false, "https://corny.com/de/produkte/corny-classic/corny-classic-cookies-cream"),
   "corny-erdbeer": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse"], false, "https://corny.com/de/produkte/corny-classic/corny-classic-erdbeer-joghurt"),
-  "corny-milch": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse"], false, "https://corny.com/de/produkte/corny-milch-der-grosse/corny-milch-classic-der-grosse"),
+  "corny-milch": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse"], false, "https://corny.com/de/produkte/corny-milch/corny-milch-classic"),
   "corny-dark-white": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse"], false, "https://corny.com/de/produkte/corny-milch-der-grosse/corny-milch-dark-white-der-grosse"),
   "ja-schoko-banane": n(["Gluten", "Milch"], ["Erdnüsse", "Schalenfrüchte", "Soja", "Sesam"], false, "https://www.rewe.de/shop/p/ja-muesli-riegel-schokolade-banane-8x25g/7224856"),
   "ja-erdnuss": n(["Gluten", "Erdnüsse", "Milch"], ["Schalenfrüchte", "Soja", "Sesam"], false, "https://www.rewe.de/shop/p/ja-muesli-riegel-erdnuss-suess-salzig-8x25g/9092513"),
@@ -59,6 +59,8 @@ export const PACKUNGSBILD = {
   "bilder/ja-schoko-banane.webp": "1 Riegel", "bilder/ja-erdnuss.webp": "1 Riegel", "bilder/ja-schoko.webp": "1 Riegel",
   "bilder/frucht-cranberry.webp": "1 Schnitte", "bilder/frucht-waldfrucht.webp": "1 Schnitte",
 };
+/* Riegel gehen einzeln über den Tresen. Das steht auch bei den Allergenen. */
+export const einzelstueck = p => p.kategorie !== "Riegel" ? "" : /schnitte/i.test(p.name) ? "1 einzelne Schnitte" : "1 einzelnen Riegel";
 export const SORTIMENT = [
   p("pickup-original", "Pick Up Original", 50, "Riegel"),
   p("pickup-milk", "Pick Up Milk", 50, "Riegel"),
@@ -80,7 +82,6 @@ export const SORTIMENT = [
   p("mm-peanut", "M&M Peanut", 150, "Süßes", true),
   p("himbeeren-dunkel", "Schoko Himbeeren dunkle Schokolade", 350, "Süßes"),
   p("himbeeren-hell", "Schoko Himbeeren helle Schokolade", 350, "Süßes"),
-  p("bananenchips", "Bananenchips", 150, "Snacks", true),
   p("dinkel-paprika", "Dinkelbällchen Paprika", 150, "Snacks", true),
   p("dinkel-tomate", "Dinkelbällchen Tomate Karotte", 150, "Snacks", true),
   p("erdnuesse", "Erdnüsse", 120, "Snacks"),

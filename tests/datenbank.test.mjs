@@ -43,7 +43,7 @@ test("Datenbank", { skip }, async t => {
 
   const start = ruf("start"), z = start.fenster.zeiten[0], pos = [{ id: "mm-peanut", menge: 2 }];
   await t.test("Startdaten", () => {
-    assert.equal(start.produkte.length, 40);
+    assert.equal(start.produkte.length, 39);
     assert.equal(start.fenster.schluss, abholfenster(jetztLokal(), festeSchliessungen()).schluss);
   });
   await t.test("Tabellen und interne Funktionen sind von außen gesperrt", () => {
@@ -147,7 +147,7 @@ test("Datenbank", { skip }, async t => {
     ruf("pause", sTim, false, "", null);
   });
   await t.test("Allergene: Eintrag des Teams ersetzt den nachgeschlagenen, nur gültige Angaben", () => {
-    assert.match(artikel("mm-peanut").angaben.quelle, /^https/); assert.equal(artikel("bananenchips").angaben, null);
+    assert.match(artikel("mm-peanut").angaben.quelle, /^https/); assert.equal(artikel("reiswaffel-weiss").angaben, null);
     const a = { allergene: ["Milch"], spuren: ["Soja"], vegan: false, halal: false };
     scheitert(() => ruf("angaben", sMia, "mm-peanut", a), /neu an/);
     scheitert(() => ruf("angaben", sTim, "mm-peanut", { ...a, spuren: ["Quatsch"] }), /Ungültige/);

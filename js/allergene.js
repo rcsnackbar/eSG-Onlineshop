@@ -1,5 +1,5 @@
 /* Allergene als kleine Symbole auf der Karte und ausführlich im Fenster dahinter */
-import { ALLERGENE } from "./sortiment.js";
+import { ALLERGENE, einzelstueck } from "./sortiment.js";
 import { datumVoll, esc } from "./ui.js";
 
 const PFADE = {
@@ -33,7 +33,7 @@ export function allergenFenster(p) {
     return `<p>${vor}${!x ? "Noch nicht geprüft." : x.quelle ? `Online nachgeschlagen am ${datumVoll(x.am)} bei <a href="${esc(x.quelle)}" target="_blank" rel="noopener noreferrer">${esc(new URL(x.quelle).hostname.replace(/^www\./, ""))}</a>, noch nicht mit unserer Packung verglichen.` : `Vom Team am ${datumVoll(x.am)} mit der Packung verglichen.`}</p>`;
   }).join("");
   d.setAttribute("aria-label", `Allergene: ${p.name}`);
-  d.innerHTML = `<h2>${esc(p.name)}</h2>${a ? `
+  d.innerHTML = `<h2>${esc(p.name)}</h2>${einzelstueck(p) ? `<p><b>Du bekommst ${einzelstueck(p)},</b> nicht die ganze Packung.</p>` : ""}${a ? `
     ${a.vegan || a.halal ? `<div style="margin:6px 0">${a.vegan ? '<span class="st gepackt">Vegan</span> ' : ""}${a.halal ? '<span class="st gepackt">Halal</span>' : ""}</div>` : ""}
     <h3>Enthält</h3>${a.allergene.length ? liste(a.allergene) : "<p>Laut Angaben keine der 14 kennzeichnungspflichtigen Allergene.</p>"}
     ${a.spuren.length ? `<h3>Kann Spuren enthalten von</h3>${liste(a.spuren, "spur")}` : ""}
