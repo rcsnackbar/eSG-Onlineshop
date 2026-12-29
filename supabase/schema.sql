@@ -12,6 +12,7 @@ create table shop.einstellungen (
   min_cent int not null default 100,
   max_cent int not null default 2150,
   max_lagertage int not null default 7,
+  max_pause int default 5 check (max_pause between 1 and 999),   -- Bestellungen je Pause, null = keine Grenze
   kalender_bis date not null default '2030-04-30',
   loeschen_nach_tagen int not null default 90,   -- danach werden Name und Klasse entfernt
   -- Sperre: ab so vielen nicht abgeholten Bestellungen in diesem Zeitraum, für so viele Tage ab dem letzten Termin
@@ -301,6 +302,13 @@ $$;
 
 -- ---------- Funktionen für den Shop ----------
 
+-- Freie Plätze in einer Pause, null = keine Grenze
+create function shop.frei(p_datum date, p_pause int) returns int language sql stable set search_path = '' as $$
+  select case when e.max_pause is not null then   -- greatest() allein würde aus null eine 0 machen
+    greatest(0, e.max_pause - (select count(*) from shop.bestellungen b where b.datum = p_datum and b.pause = p_pause and b.status <> 'storniert'))::int end
+  from shop.einstellungen e
+$$;
+
 create function public.shop_start() returns jsonb
 language sql stable security definer set search_path = '' as $$
   with f as (select * from shop.abholfenster(shop.jetzt()))
@@ -313,7 +321,8 @@ language sql stable security definer set search_path = '' as $$
       'schluss', (select to_char(min(schluss), 'YYYY-MM-DD"T"HH24:MI') from f),
       'packtag', (select min(packtag) from f),
       'zeiten', (select coalesce(jsonb_agg(jsonb_build_object('datum', datum, 'pause', pause,
-        'von', to_char(von,'HH24:MI'), 'bis', to_char(bis,'HH24:MI')) order by datum, von), '[]') from f)),
+        'von', to_char(von,'HH24:MI'), 'bis', to_char(bis,'HH24:MI'), 'frei', shop.frei(datum, pause)) order by datum, von), '[]') from f)),
+    'max_pause', (select max_pause from shop.einstellungen),
     'schliessungen', (select coalesce(jsonb_agg(to_jsonb(s) order by s.von), '[]') from shop.schliessungen s
       where s.bis >= shop.jetzt()::date and s.von <= shop.jetzt()::date + 366))
 $$;
@@ -404,6 +413,10 @@ begin
     raise exception 'Diese Abholzeit ist nicht mehr wählbar. Bitte such dir eine neue aus.' using errcode = 'P0409'; end if;
   select p.name, p.ab into f from shop.stuecke(pos) x join shop.produkte p on p.id = x.id where p.ab > p_datum limit 1;
   if found then raise exception '% gibt es erst ab dem %. Bitte wähle eine spätere Pause.', f.name, to_char(f.ab, 'DD.MM.'); end if;
+  -- Zwei gleichzeitige Bestellungen für dieselbe Pause nacheinander prüfen, sonst rutscht eine zu viel durch
+  perform pg_advisory_xact_lock(hashtext('shop.pause'), (p_datum - date '2000-01-01') * 10 + p_pause);
+  if shop.frei(p_datum, p_pause) = 0 then
+    raise exception 'Diese Pause ist inzwischen voll. Bitte wähle eine andere.' using errcode = 'P0409'; end if;
   insert into shop.bestellungen (id, sitzung_id, name, klasse, datum, pause, schluss, positionen, summe_cent, geschenk)
   values (p_id, r.id, r.name, r.klasse, p_datum, p_pause, fenster.schluss, pos, s, p_geschenk)
   returning * into b;
@@ -490,6 +503,14 @@ begin
 end $$;
 
 -- [{id, bestand}], bestand null = keine Angabe
+create function public.shop_grenze(p_token text, p_max int) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  perform shop.person(p_token, array['team','admin']);
+  if p_max not between 1 and 999 then raise exception 'Bitte eine Zahl von 1 bis 999 eintragen.'; end if;
+  update shop.einstellungen set max_pause = p_max where id;
+end $$;
+
 create function public.shop_bestand(p_token text, p_werte jsonb) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 begin

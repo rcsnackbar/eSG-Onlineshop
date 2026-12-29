@@ -19,6 +19,7 @@ const trifft = p => schlicht([p.name, p.kategorie, ...(p.teile ?? []).map(t => t
 
 const zeige = id => { $("laedt").classList.add("hidden"); ["v-login", "v-shop", "v-co", "v-done"].forEach(v => $(v).classList.toggle("hidden", v !== id)); scrollTo(0, 0); };
 const imKorb = () => produkte.filter(p => korb[p.id]);
+const voll = z => z.frei === 0, allesVoll = () => fenster.zeiten.length > 0 && fenster.zeiten.every(voll);
 const summe = () => imKorb().reduce((s, p) => s + p.cent * korb[p.id], 0);
 
 /* ---------- Laden ---------- */
@@ -27,7 +28,7 @@ async function laden() {
   ({ produkte, fenster, tipp, pause, schliessungen } = s);
   verknuepfe(produkte);
   if (kuerzen()) { bestellId = null; meldung("Dein Warenkorb wurde angepasst, weil etwas nicht mehr da ist."); }
-  if (!fenster.zeiten.some(z => `${z.datum}|${z.pause}` === zeit)) zeit = "";
+  if (!fenster.zeiten.some(z => !voll(z) && `${z.datum}|${z.pause}` === zeit)) zeit = "";
   zeichneShop();
 }
 /* Wie viele davon passen insgesamt in den Warenkorb? Tüten und einzelne Artikel teilen sich den Bestand. */
@@ -183,7 +184,7 @@ function zeichneShop() {
   $("pause").classList.toggle("hidden", !pause);
   if (pause) $("pause").innerHTML = `<h2>Die eSG hat gerade geschlossen</h2><p>${esc(pause.text) || "Zurzeit kannst du nichts bestellen."}${pause.bis ? ` Ab ${esc(tagName(plusTage(pause.bis, 1)))} geht es weiter.` : ""}</p><p class="klein-text">Schon aufgegebene Bestellungen findest du unter „Meine Bestellungen“.</p>`;
   const heute = jetztLokal().slice(0, 10), offen = fenster.zeiten.length > 0 && !pause;
-  $("schluss").textContent = offen ? `Bestellschluss: ${zeitpunkt(fenster.schluss)}` : pause ? "" : "Zurzeit sind keine Abholzeiten eingetragen.";
+  $("schluss").textContent = offen && allesVoll() ? `Alle Pausen sind voll. Bestellen geht wieder: ${zeitpunkt(fenster.schluss)}` : offen ? `Bestellschluss: ${zeitpunkt(fenster.schluss)}` : pause ? "" : "Zurzeit sind keine Abholzeiten eingetragen.";
   $("schluss2").textContent = offen ? `Bestellschluss für diese Abholzeiten ist ${zeitpunkt(fenster.schluss)}. Bis dahin kannst du kostenlos stornieren.` : "";
   // Nur Schließungen nennen, die die nächsten Abholzeiten betreffen
   const bald = offen ? ohneDoppelte(schliessungen).filter(s => s.von <= fenster.zeiten.at(-1).datum && s.bis >= heute) : [];
@@ -196,9 +197,9 @@ function zeichneSumme() {
   $("tot").textContent = $("tot2").textContent = eur(s);
   $("bar").classList.toggle("leer", !n);
   const zuWenig = s < CONFIG.MIN_CENT, zuViel = s > CONFIG.MAX_CENT;
-  $("hint").textContent = pause ? "Bestellen geht gerade nicht" : zuViel ? `Höchstens ${eur(CONFIG.MAX_CENT)} pro Bestellung`
+  $("hint").textContent = pause ? "Bestellen geht gerade nicht" : allesVoll() ? `Alle Pausen voll. Wieder offen: ${zeitpunkt(fenster.schluss)}` : zuViel ? `Höchstens ${eur(CONFIG.MAX_CENT)} pro Bestellung`
     : zuWenig ? `Mindestbestellwert ${eur(CONFIG.MIN_CENT)}` : `${n} Artikel · bezahlt wird bei der Abholung`;
-  $("zurKasse").disabled = !!gesperrt || !!pause || zuWenig || zuViel || !fenster.zeiten.length;
+  $("zurKasse").disabled = !!gesperrt || !!pause || zuWenig || zuViel || !fenster.zeiten.length || allesVoll();
 }
 $("plakat").onclick = () => allergenFenster(produkte.find(p => p.id === CONFIG.PLAKAT.produkt));
 $("suche").addEventListener("input", e => { suchwort = schlicht(e.target.value) && e.target.value; zeichneShop(); });
@@ -280,10 +281,10 @@ $("f-wunsch").addEventListener("submit", async e => {
 function zeichneKasse() {
   $("sum").innerHTML = imKorb().map(p => `<div class="row"><span><b>${korb[p.id]}×</b> ${esc(p.name)}${p.teile ? `<br><small class="klein-text">${p.teile.map(t => esc(t.name)).join(", ")}</small>` : ""}</span><span>${eur(korb[p.id] * p.cent)}</span></div>`).join("");
   const spaet = imKorb().reduce((m, p) => abWann(p) > abWann(m) ? p : m, imKorb()[0]), zeiten = fenster.zeiten.filter(z => z.datum >= abWann(spaet));
-  if (!zeiten.some(z => `${z.datum}|${z.pause}` === zeit)) zeit = "";
-  $("zeiten").innerHTML = (zeiten.length < fenster.zeiten.length ? `<p class="hinweis">${esc(spaet.name)} gibt es erst ab dem ${datumKurz(abWann(spaet))} ${zeiten.length ? "Deshalb fehlen frühere Pausen." : "Bis dahin gibt es noch keine wählbare Pause. Nimm den Artikel heraus oder bestell später."}</p>` : "") + Object.entries(gruppiere(zeiten, z => z.datum)).map(([d, zs]) => `<div class="tag" role="group" aria-label="${esc(tagName(d))}"><h3>${esc(tagName(d))}</h3><div class="zeiten">${zs.map(z => {
+  if (!zeiten.some(z => !voll(z) && `${z.datum}|${z.pause}` === zeit)) zeit = "";
+  $("zeiten").innerHTML = (zeiten.length < fenster.zeiten.length ? `<p class="hinweis">${esc(spaet.name)} gibt es erst ab dem ${datumKurz(abWann(spaet))} ${zeiten.length ? "Deshalb fehlen frühere Pausen." : "Bis dahin gibt es noch keine wählbare Pause. Nimm den Artikel heraus oder bestell später."}</p>` : "") + (zeiten.length && zeiten.every(voll) ? `<p class="hinweis">Diese Pausen sind alle voll. Neue Abholzeiten gibt es wieder: ${zeitpunkt(fenster.schluss)}</p>` : "") + Object.entries(gruppiere(zeiten, z => z.datum)).map(([d, zs]) => `<div class="tag" role="group" aria-label="${esc(tagName(d))}"><h3>${esc(tagName(d))}</h3><div class="zeiten">${zs.map(z => {
     const w = `${z.datum}|${z.pause}`;
-    return `<label class="zeit"><input type="radio" name="zeit" value="${w}" ${w === zeit ? "checked" : ""}><span>${z.pause}. Pause<small>${z.von}–${z.bis}</small></span></label>`;
+    return `<label class="zeit"><input type="radio" name="zeit" value="${w}" ${w === zeit ? "checked" : ""} ${voll(z) ? "disabled" : ""}><span>${z.pause}. Pause<small>${z.von}–${z.bis}</small>${voll(z) ? "<small>Voll</small>" : z.frei <= 2 && z.frei != null ? `<small class="rest">Noch ${z.frei} ${z.frei === 1 ? "Platz" : "Plätze"}</small>` : ""}</span></label>`;
   }).join("")}</div></div>`).join("");
 }
 $("zurKasse").onclick = e => mitKnopf(e.currentTarget, async () => {

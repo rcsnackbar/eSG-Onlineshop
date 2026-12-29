@@ -9,7 +9,7 @@ Snacks vorbestellen, in der Pause im Bistro abholen, dort bezahlen: https://rcsn
 
 ## Abholzeiten
 
-Eine Bestellung wird beim nächsten Packtermin gepackt und ist in den Pausen danach abholbar, bis der übernächste Packtermin fertig ist. Bestellschluss ist der Beginn des Packens.
+Eine Bestellung wird beim nächsten Packtermin gepackt und ist in den Pausen danach abholbar, bis der übernächste Packtermin fertig ist. Bestellschluss ist der Beginn des Packens. Pro Pause gehen höchstens 5 Bestellungen, stornierte zählen nicht. Die Zahl ändert das Team unter „Öffnung“.
 
 | Packen | Abholung |
 |---|---|

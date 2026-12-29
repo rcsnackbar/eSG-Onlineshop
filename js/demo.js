@@ -56,6 +56,9 @@ const preis = (d, p) => Math.min(p.cent, p.aktion && p.aktion_cent || p.cent, ti
 const pausiert = d => d.pause && (!d.pause.bis || d.pause.bis >= heute()) ? d.pause : null;
 /* Vergleichspreis: normaler Preis, bei Tüten die Summe der einzelnen Artikel */
 const statt = (d, p) => p.inhalt ? p.inhalt.reduce((s, id) => s + preis(d, d.produkte.find(x => x.id === id)), 0) : p.cent;
+/* Freie Plätze in einer Pause, null = keine Grenze */
+const grenze = d => d.max_pause === undefined ? CONFIG.MAX_PAUSE : d.max_pause;
+const frei = (d, z) => grenze(d) && Math.max(0, grenze(d) - d.bestellungen.filter(b => b.datum === z.datum && b.pause === z.pause && b.status !== "storniert").length);
 const wer = s => `${norm(s.name)}|${norm(s.klasse)}`;
 function nichtAbgeholt(d) {
   const g = {}, { ab, zeitraum, tage } = CONFIG.SPERRE;
@@ -95,9 +98,10 @@ function mitProtokoll(d, wer, id, tu) {
 
 const FUNKTIONEN = {
   start(d) {
-    const tag = heute();
+    const tag = heute(), fenster = abholfenster(jetztLokal(), d.schliessungen);
     return {
-      produkte: d.produkte.map(p => ({ ...p, cent: preis(d, p), normal: statt(d, p), basis: p.cent })), pause: pausiert(d), tipp: tipp(d), fenster: abholfenster(jetztLokal(), d.schliessungen),
+      produkte: d.produkte.map(p => ({ ...p, cent: preis(d, p), normal: statt(d, p), basis: p.cent })), pause: pausiert(d), tipp: tipp(d), max_pause: grenze(d),
+      fenster: { ...fenster, zeiten: fenster.zeiten.map(z => ({ ...z, frei: frei(d, z) })) },
       schliessungen: d.schliessungen.filter(s => s.bis >= tag && s.von <= plusTage(tag, 366)).sort((a, b) => a.von.localeCompare(b.von)),
     };
   },
@@ -143,6 +147,7 @@ const FUNKTIONEN = {
     if (!f.zeiten.some(z => z.datum === a.p_datum && z.pause === a.p_pause)) throw new Fehler("Diese Abholzeit ist nicht mehr wählbar. Bitte such dir eine neue aus.", "P0409");
     const spaeter = stuecke(positionen).map(x => d.produkte.find(y => y.id === x.id)).find(x => x.ab > a.p_datum);
     if (spaeter) throw new Fehler(`${spaeter.name} gibt es erst ab dem ${spaeter.ab.slice(8)}.${spaeter.ab.slice(5, 7)}. Bitte wähle eine spätere Pause.`, "P0001");
+    if (frei(d, { datum: a.p_datum, pause: a.p_pause }) === 0) throw new Fehler("Diese Pause ist inzwischen voll. Bitte wähle eine andere.", "P0409");
     const b = {
       id: a.p_id, token: a.p_token, name: p.name, klasse: p.klasse,
       datum: a.p_datum, pause: a.p_pause, schluss: f.schluss, positionen, summe_cent, geschenk: a.p_geschenk, status: "neu", erstellt: new Date().toISOString(),
@@ -188,6 +193,7 @@ const FUNKTIONEN = {
     b.status = a.p_status;
   },
   pause(d, a) { person(d, a.p_token, TEAM); d.pause = a.p_an ? { text: a.p_text.trim(), bis: a.p_bis } : null; },
+  grenze(d, a) { person(d, a.p_token, TEAM); d.max_pause = a.p_max; },
   bestand(d, a) {
     person(d, a.p_token, TEAM);
     for (const x of a.p_werte) { const p = d.produkte.find(y => y.id === x.id); if (p) p.bestand = x.bestand; }

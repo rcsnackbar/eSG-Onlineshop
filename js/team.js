@@ -162,8 +162,10 @@ const ANSICHT = {
       <form id="f-pause" novalidate><div class="felder"><div><label for="z-t">Hinweis (optional)</label><input id="z-t" maxlength="200" placeholder="z. B. Wir sind auf Klassenfahrt."></div>
         <div><label for="z-b">Geschlossen bis einschließlich (optional)</label><input type="date" id="z-b" min="${jetztLokal().slice(0, 10)}"></div></div>
         <button class="btn">Shop schließen</button><p class="fehler" id="e-pause" role="alert"></p></form></div>`;
-    if (!admin) return schliessen || '<p class="klein-text">Freie Tage trägt ein Admin ein.</p>';
-    return `${schliessen}${knapp ? `<div class="hinweis">Der Ferienkalender reicht nur bis ${datumVoll(KALENDER_BIS)}. Danach sind keine Bestellungen möglich, bis neue Ferientermine eingetragen sind (siehe README).</div>` : ""}
+    const plaetze = `<div class="card"><h2>Bestellungen pro Pause</h2><p class="klein-text" style="margin-bottom:14px">So viele Bestellungen können in einer Pause abgeholt werden. Ist eine Pause voll, kann man sie im Shop nicht mehr wählen. Leer lassen heißt: keine Grenze.</p>
+      <form id="f-grenze" novalidate><div class="zeile"><input class="zahl" id="gr" aria-label="Höchstens so viele Bestellungen pro Pause" type="number" inputmode="numeric" min="1" max="999" step="1" value="${start.max_pause ?? ""}"><button class="btn">Speichern</button></div><p class="fehler" id="e-grenze" role="alert"></p></form></div>`;
+    if (!admin) return plaetze + schliessen;
+    return `${plaetze}${schliessen}${knapp ? `<div class="hinweis">Der Ferienkalender reicht nur bis ${datumVoll(KALENDER_BIS)}. Danach sind keine Bestellungen möglich, bis neue Ferientermine eingetragen sind (siehe README).</div>` : ""}
       <div class="card"><h2>Freien Tag eintragen</h2><p class="klein-text" style="margin-bottom:14px">Für bewegliche Ferientage, Studientage, Ausflüge oder wenn das Bistro zu hat. An diesen Terminen kann niemand etwas abholen. Entfällt die Pause, in der ihr sonst packt, verschiebt sich auch der Bestellschluss.</p>
       <form id="f-frei" novalidate><div class="felder"><div><label for="s-n">Bezeichnung</label><input id="s-n" maxlength="60" placeholder="z. B. Studientag"></div>
         <div><label for="s-v">Von</label><input type="date" id="s-v" min="${jetztLokal().slice(0, 10)}"></div><div><label for="s-b">Bis (optional)</label><input type="date" id="s-b"></div></div>
@@ -452,6 +454,10 @@ $("main").addEventListener("submit", e => {
     const bis = v("z-b") || null;
     if (bis && bis < jetztLokal().slice(0, 10)) return fehler("e-pause", "Das Datum liegt in der Vergangenheit.");
     aktion(e.submitter, () => ruf("pause", { p_an: true, p_text: v("z-t"), p_bis: bis }), "Der Shop ist jetzt geschlossen.");
+  }
+  if (e.target.id === "f-grenze") {
+    if (!$("gr").checkValidity()) return fehler("e-grenze", "Bitte eine ganze Zahl von 1 bis 999 eintragen.");
+    aktion(e.submitter, () => ruf("grenze", { p_max: v("gr") ? +v("gr") : null }), v("gr") ? `Gespeichert: höchstens ${+v("gr")} pro Pause.` : "Gespeichert: keine Grenze.");
   }
   if (e.target.id === "f-bestand") {
     const felder = [...e.target.querySelectorAll("[data-best]")];

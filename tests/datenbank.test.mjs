@@ -174,6 +174,19 @@ test("Datenbank", { skip }, async t => {
     ruf("pause", sTim, true, "", "2020-01-01"); assert.equal(ruf("start").pause, null);   // abgelaufen, von selbst wieder offen
     ruf("pause", sTim, false, "", null);
   });
+  await t.test("Höchstens so viele Bestellungen pro Pause", () => {
+    const l = ruf("start").fenster.zeiten.at(-1), platz = () => ruf("start").fenster.zeiten.at(-1).frei;
+    const best = s => ruf("bestellen", s, uuid(), pos, l.datum, l.pause, 300);
+    const s = i => ruf("anmelden", `Platz Test${i}`, "9a").token;
+    scheitert(() => ruf("grenze", sMia, 9), /neu an/); scheitert(() => ruf("grenze", sTim, 0), /1 bis 999/);
+    assert.equal(ruf("start").max_pause, 5);
+    ruf("grenze", sTim, 5 - platz() + 2); assert.equal(platz(), 2);
+    const a = s(1), erste = best(a); best(s(2)); assert.equal(platz(), 0);
+    scheitert(() => best(s(3)), /inzwischen voll/);
+    ruf("stornieren", a, erste.id); assert.equal(platz(), 1); best(s(3));   // Storno macht den Platz frei
+    ruf("grenze", sTim, null); assert.equal(platz(), null); best(s(4));
+    sql("delete from shop.bestellungen where name like 'Platz Test%'"); ruf("grenze", sTim, 5);
+  });
   await t.test("Allergene: Eintrag des Teams ersetzt den nachgeschlagenen, nur gültige Angaben", () => {
     assert.match(artikel("mm-peanut").angaben.quelle, /^https/); assert.equal(artikel("reiswaffel-weiss").angaben, null);
     const a = { allergene: ["Milch"], spuren: ["Soja"], vegan: false, halal: false };
@@ -198,6 +211,7 @@ test("Datenbank", { skip }, async t => {
     ruf("wunsch_loeschen", sTim, w.id); scheitert(() => ruf("team_wuensche", lea), /neu an/);
   });
   await t.test("Nicht abgeholt: Sperre ab 2, aufheben, Ausfall zählt nicht, Auswertung ohne Namen", () => {
+    ruf("grenze", sTim, 50);   // hier geht es nicht um volle Pausen
     const max = ruf("anmelden", "Max Muster", "7a").token, tag = n => `current_date - ${n}`;
     const lege = (n, d) => { const b = kaufe(max, "mm-peanut", 1, 150); ruf("status", sTim, b.id, "nicht_abgeholt"); sql(`update shop.bestellungen set datum = ${tag(d)} where id = '${b.id}'`); };
     // Ferien würden als Ausfall zählen, deshalb für diesen Test ohne Kalender

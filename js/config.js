@@ -12,6 +12,9 @@ export const CONFIG = {
   MIN_CENT: 100,
   MAX_CENT: 2150,
 
+  // Bestellungen je Pause, Startwert für den Testbetrieb. Das Team ändert ihn unter „Öffnung“. Auch in shop.einstellungen.
+  MAX_PAUSE: 5,
+
   // „Das ist ein Geschenk“ an der Kasse. false = ausgeblendet, true = wieder da.
   VERSCHENKEN: false,
 
