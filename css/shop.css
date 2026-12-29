@@ -118,3 +118,102 @@ textarea{width:100%;padding:12px;border:1px solid var(--bd);border-radius:8px;ba
 @media(max-width:600px){.pz{grid-template-columns:52px minmax(0,1fr)}.pz .akt{grid-column:1/-1}.logo p{display:none}.logo img{height:34px}header{padding:8px 14px;flex-wrap:wrap;gap:0 12px}#who{flex:1;flex-wrap:nowrap;white-space:nowrap}#whoTxt{overflow:hidden;text-overflow:ellipsis}.logo h1{white-space:nowrap}.card{padding:16px}.pause{padding:0}.grid{gap:10px}.pc{padding:10px 6px;min-width:0}.nm{overflow-wrap:anywhere;hyphens:auto}.qty{gap:6px}.best>.akt{flex-basis:100%}}
 @media print{header,.reiter,.akt,footer,.test,.kein-druck{display:none!important}.card{border:0;padding:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Angebote, Snack-Tüten, Allergene */
+.bdg.gruen{background:#1F6B43}
+.pr s{color:var(--mut);font-weight:600;font-size:.85em}
+.drei{grid-template-columns:repeat(3,1fr)}@media(max-width:900px){.drei{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}}
+.img.tuete{gap:6px}.img.tuete>*{flex:1 1 0;min-width:0;max-width:33%}.img.tuete img{max-height:92px}
+.inh{font-size:.78rem;color:var(--mut);line-height:1.4;margin-bottom:4px}
+.ang{font-size:.72rem;line-height:1.4;color:#475569;margin:0 0 10px;overflow-wrap:anywhere}.ang.offen{color:#9A4A0B}
+.knapp{font-size:.75rem;font-weight:700;color:#9B2C2C;margin:-6px 0 8px}
+.tipp{display:grid;grid-template-columns:180px minmax(0,1fr) auto;gap:22px;align-items:center;border:2px solid var(--or)}
+.tipp .img{height:140px;margin:0}.tipp h2{color:#A84F08;font-size:.85rem;margin:0 0 4px}.tipp p{margin:6px 0;font-size:.92rem;line-height:1.5}
+.gross{font-size:1.4rem;font-weight:800;color:var(--navy);line-height:1.2;margin-bottom:6px}
+.kauf{text-align:center;position:relative}.kauf .pr{font-size:1.5rem}.kauf .bdg{position:static;display:inline-block}.kauf small{display:block;margin-top:8px}
+@media(max-width:600px){.tipp{grid-template-columns:96px minmax(0,1fr);gap:14px}.tipp .img{height:96px}.kauf{grid-column:1/-1}}
+.letzte{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}.letzte>div{flex:1 1 220px;min-width:0;line-height:1.5}
+details summary{cursor:pointer;font-weight:700;font-size:.88rem;color:var(--navy);padding:8px 0}
+#filter{margin-bottom:16px}#filter .wahl{margin:10px 0}
+.zeile{display:flex;gap:8px;margin-bottom:8px}.zeile input{margin:0;flex:1;min-width:0}.zeile .btn{flex:none}
+#wuensche{margin-bottom:16px}
+@media(max-width:600px){.zeile{flex-wrap:wrap}.zeile input{flex-basis:100%}}
+.allerg{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;margin:16px 0}.allerg label{margin:0;font-size:.92rem}.allerg select{margin:0;padding:8px;width:auto}
+input.zahl{width:84px;margin:0;text-align:right;padding:10px}
+.sticky{position:sticky;bottom:0;background:#fff;padding:12px 0}
+@media(max-width:600px){#f-bestand .pz{grid-template-columns:44px minmax(0,1fr) auto}#f-bestand .pz img{width:44px}}
+
+/* Auswertung */
+.kacheln{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.kachel{margin:0;padding:16px}.kachel span{display:block;font-size:.82rem;color:var(--mut);line-height:1.35}.kachel b{font-size:1.6rem;color:var(--navy)}
+.zwei{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;align-items:start}@media(max-width:760px){.zwei{grid-template-columns:1fr}}
+.balken{width:100%;border-collapse:collapse;font-size:.88rem}.balken th{text-align:left;font-weight:600;color:var(--navy);width:44%;padding:6px 12px 6px 0;overflow-wrap:anywhere}
+.balken td{display:flex;align-items:center;gap:8px;padding:6px 44px 6px 0;position:relative}.balken i{display:block;height:16px;background:var(--or2);border-radius:0 4px 4px 0;flex:none}
+.balken span{font-variant-numeric:tabular-nums;margin-right:-44px;white-space:nowrap}
+.saeulen{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;font-size:.75rem;color:var(--mut)}
+.achse{display:flex;flex-direction:column;justify-content:space-between;text-align:right;margin:-.6em 0}
+.achse{height:calc(180px + 1.2em)}
+.flaeche{height:180px;display:flex;border-bottom:1px solid #CBD5E1;margin-bottom:26px;background:linear-gradient(var(--bd),var(--bd)) 0 0/100% 1px no-repeat,linear-gradient(var(--bd),var(--bd)) 0 50%/100% 1px no-repeat}
+.s{flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center;position:relative;min-width:0}
+.s i{width:62%;max-width:24px;background:var(--or2);border-radius:4px 4px 0 0}.s:hover i,.s:focus i{background:#A84F08}
+.s small{position:absolute;top:calc(100% + 6px);white-space:nowrap;font-size:.72rem}
+.s em{display:none;position:absolute;bottom:calc(100% - 34px);left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;font-style:normal;padding:6px 10px;border-radius:8px;white-space:nowrap;z-index:5;line-height:1.4}.s em b{display:block}
+.s:hover em,.s:focus em{display:block}.s:nth-child(-n+3) em{left:0;transform:none}.s:nth-last-child(-n+3) em{left:auto;right:0;transform:none}
+.tab{border-collapse:collapse;font-size:.88rem}.tab th{text-align:left;font-weight:600;padding:4px 24px 4px 0}.tab td{text-align:right;font-variant-numeric:tabular-nums}
+@media print{.balken i,.s i{print-color-adjust:exact;-webkit-print-color-adjust:exact}.hinweis .link,details{display:none}}
+
+.kz{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.card .kz{margin-bottom:12px}.card .kz h2{margin:0}
+.ph.klein{font-size:1.7rem;text-align:center}
+.foto{display:flex;align-items:center;gap:14px;margin-bottom:14px}.foto span{width:72px;height:72px;flex:none;display:flex;align-items:center;justify-content:center;font-size:2rem;border:1px solid var(--bd);border-radius:8px;overflow:hidden}.foto img{max-width:100%;max-height:100%}.foto input{margin:0;min-width:0}
+.gesch{background:#FFF4E8;border-radius:8px;padding:6px 10px;margin-top:6px;color:#7A3A06}
+.geschlossen{text-align:center;border:2px solid var(--or);padding:32px 22px}.geschlossen h2{font-size:1.4rem;margin-bottom:8px}.geschlossen p{line-height:1.5;margin:6px 0}
+
+/* ---- Feinschliff ----
+   Bewegt werden nur transform und opacity, ohne Unschärfe-Effekte: So bleibt es auch auf Schullaptops flüssig. */
+:root{--or-text:#B9530A;--feder:cubic-bezier(.2,.9,.3,1)}
+body{background:#fff}
+header{border-bottom:1px solid var(--bd)}
+h1,h2,.gross,.hero h3{letter-spacing:-.015em}
+.card{border-radius:16px}.btn,input,select{border-radius:10px}
+input,select{background:#fff;border-color:#CBD5E1}
+.pr,.best .sum{color:var(--or-text)}.link:hover{color:var(--navy)}
+.btn,.chip,.qty button,.zeit span{transition:transform .25s var(--feder),background-color .15s,border-color .15s}
+.btn:not(:disabled):active,.chip:active,.qty button:not(:disabled):active,.zeit input:active+span{transform:scale(.95);transition-duration:.08s}
+.hero{grid-template-columns:minmax(0,1fr) 300px;padding:32px 36px;border-radius:20px;margin-bottom:24px;overflow:hidden}
+.hero h3{color:#fff;font-size:clamp(1.6rem,4vw,2.5rem);line-height:1.1;margin-bottom:12px}.hero p{font-size:1rem;max-width:46ch}
+.hero .schluss{color:#FFB37A;margin-top:16px}
+.abt{margin:36px 0}.abt h2{font-size:1.45rem;color:var(--navy);margin:0 0 14px}
+.pc{border-radius:16px;padding:14px}.pc .qty{width:100%;max-width:150px;margin:auto auto 0}
+.qty{justify-content:space-between;background:var(--lg);border-radius:12px;padding:3px}
+.kauf .qty{width:150px;margin:0 auto}
+.qty button,.qty button:hover{background:#fff;border:0;border-radius:10px;box-shadow:0 1px 2px rgba(27,43,76,.14)}
+.qty button:disabled{background:none;box-shadow:none}
+.pc.in .qty,.tipp:has(.qty button[data-d="-1"]:not(:disabled)) .qty{background:#FDE7D5}
+.ang.offen{color:var(--mut)}
+.tipp{border-width:1px;background:#FFF9F3;border-color:#F6D2AE;border-radius:20px}.tipp .img{background:none}.tipp .img img{mix-blend-mode:multiply}
+.bar{transition:transform .35s var(--feder),opacity .2s,visibility .35s;z-index:20;border-radius:16px}
+.bar.leer{transform:translateY(calc(100% + 20px));opacity:0;visibility:hidden}
+dialog{border-radius:20px}
+dialog[open]{animation:auf .24s var(--feder)}dialog[open]::backdrop{animation:blende .2s}
+@keyframes auf{from{opacity:0;transform:translateY(12px) scale(.97)}}@keyframes blende{from{opacity:0}}
+@media(max-width:700px){.hero{grid-template-columns:1fr;padding:24px 22px 0;gap:0}.abt{margin:28px 0}
+  .reiter{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-block:4px}.reiter .chip{flex:none}}
+
+/* 3D-Tüte */
+.t3d{height:230px;perspective:900px;display:flex;justify-content:center;align-items:flex-end;padding-bottom:16px}
+.tk{position:relative;width:140px;height:140px;transform-style:preserve-3d;transform:rotateX(-10deg) rotateY(-26deg)}
+.tk>div{position:absolute;bottom:0;height:140px}
+.vo,.hi{width:140px;clip-path:polygon(0 5%,5% 0,10% 5%,15% 0,20% 5%,25% 0,30% 5%,35% 0,40% 5%,45% 0,50% 5%,55% 0,60% 5%,65% 0,70% 5%,75% 0,80% 5%,85% 0,90% 5%,95% 0,100% 5%,100% 100%,0 100%)}
+.vo{background:var(--or);transform:translateZ(32px);display:flex;align-items:center;justify-content:center}
+.hi{background:#A84F08;transform:translateZ(-32px)}
+.se{width:64px;left:108px;background:#C25B0E;transform:rotateY(90deg)}
+.schild{background:#fff;border-radius:10px;padding:8px 12px;color:var(--navy);margin-top:14px}.schild img{display:block;width:56px;height:56px}.schild b{font-size:1.5rem;letter-spacing:.12em;padding-left:.12em}
+.sn{position:absolute;width:84px;height:100px;object-fit:contain;object-position:top;bottom:88px;animation:rein .7s var(--feder) backwards;border-radius:6px}
+.s0{left:26px;transform:translateZ(12px) rotate(4deg);animation-delay:.3s}.s1{left:-6px;transform:translateZ(-4px) rotate(-9deg);animation-delay:.15s}.s2{left:50px;bottom:104px;transform:translateZ(-22px) rotate(8deg)}
+@keyframes rein{from{transform:translateY(90px) scale(.8)}}
+#fertig{text-align:center}#fertig h2{color:var(--navy);font-size:1.6rem;margin:4px 0 0}
+@media(prefers-reduced-motion:reduce){*,::backdrop{animation:none!important}}
+@media print{.t3d{display:none}}
+/* Der Klick gehört dem Eingabefeld, auch während sich der Knopf darunter bewegt */
+.zeit input{z-index:1}
+.row>span:last-child:not(:first-child){white-space:nowrap}

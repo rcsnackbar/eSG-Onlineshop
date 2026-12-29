@@ -1,9 +1,17 @@
 /* Startsortiment. Im laufenden Betrieb ändert ihr Preise und Verfügbarkeit unter "Verwaltung";
    diese Liste füllt nur den Testbetrieb und die Datenbank beim ersten Einrichten. */
 const p = (id, name, cent, kategorie, aktion = false) =>
-  ({ id, name, cent, kategorie, bild: `bilder/${id}.webp`, aktion, verfuegbar: true });
+  ({ id, name, cent, aktion_cent: null, kategorie, bild: `bilder/${id}.webp`, aktion, verfuegbar: true, bestand: null, angaben: null, inhalt: null });
 
-export const KATEGORIEN = ["Riegel", "Süßes", "Snacks", "Traubenzucker", "Getränke"];
+/* Snack-Tüte: fertiges Paket aus mehreren Artikeln zum Festpreis */
+const tuete = (id, name, cent, inhalt) => ({ ...p(id, name, cent, "Snack-Tüten"), bild: "", inhalt });
+/* Tüten in einzelne Artikel zerlegen, zum Packen und für den Bestand: [{id, name, menge}] */
+export const stuecke = positionen => positionen.flatMap(x => x.inhalt ? x.inhalt.map(t => ({ ...t, menge: x.menge })) : [x]);
+
+export const KATEGORIEN = ["Snack-Tüten", "Riegel", "Süßes", "Snacks", "Traubenzucker", "Getränke"];
+/* Die 14 Allergene, die in der EU gekennzeichnet werden müssen. Dieselbe Liste steht in supabase/schema.sql.
+   Welche ein Artikel enthält, trägt das Team von der Packung ein. angaben: null = noch nicht geprüft. */
+export const ALLERGENE = ["Gluten", "Krebstiere", "Eier", "Fisch", "Erdnüsse", "Soja", "Milch", "Schalenfrüchte", "Sellerie", "Senf", "Sesam", "Sulfite", "Lupinen", "Weichtiere"];
 export const SORTIMENT = [
   p("pickup-original", "Pick Up Original", 50, "Riegel"),
   p("pickup-milk", "Pick Up Milk", 50, "Riegel"),
@@ -42,4 +50,7 @@ export const SORTIMENT = [
   p("apfelsaft", "Apfelsaft", 200, "Getränke"),
   p("orangensaft", "Orangensaft", 200, "Getränke"),
   p("multivitaminsaft", "Multivitaminsaft", 200, "Getränke"),
+  tuete("tuete-klassenarbeit", "Klassenarbeit überlebt", 300, ["dextro-cola", "studentenfutter", "corny-schoko-banane"]),
+  tuete("tuete-fruehstueck", "Frühstück vergessen", 270, ["apfelsaft", "corny-milch", "frucht-waldfrucht"]),
+  tuete("tuete-riegel", "Riegel-Trio", 130, ["pickup-original", "corny-cookies", "ja-erdnuss"]),
 ];

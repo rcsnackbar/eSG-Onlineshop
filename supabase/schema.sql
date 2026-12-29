@@ -13,7 +13,15 @@ create table shop.einstellungen (
   max_cent int not null default 2150,
   max_lagertage int not null default 7,
   kalender_bis date not null default '2030-04-30',
-  loeschen_nach_tagen int not null default 90
+  loeschen_nach_tagen int not null default 90,   -- danach werden Name und Klasse entfernt
+  -- Sperre: ab so vielen nicht abgeholten Bestellungen in diesem Zeitraum, für so viele Tage ab dem letzten Termin
+  sperre_ab int not null default 2,
+  sperre_zeitraum int not null default 60,
+  sperre_tage int not null default 14,
+  -- Shop pausiert, pause_bis null = bis das Team wieder öffnet
+  pause_an boolean not null default false,
+  pause_text text not null default '' check (length(pause_text) <= 200),
+  pause_bis date
 );
 insert into shop.einstellungen default values;
 
@@ -39,10 +47,41 @@ create table shop.produkte (
   name text not null check (length(name) between 1 and 60),
   cent int not null check (cent between 1 and 10000),
   kategorie text not null check (length(kategorie) between 1 and 30),
-  bild text not null default '' check (bild = '' or bild ~ '^bilder/[A-Za-z0-9._-]+$'),
+  -- Datei im Ordner bilder oder ein im Teambereich hochgeladenes, verkleinertes Foto
+  bild text not null default '' check (length(bild) < 150000 and (bild = '' or bild ~ '^bilder/[A-Za-z0-9._-]+$' or bild ~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')),
   aktion boolean not null default false,
+  aktion_cent int check (aktion_cent between 1 and 10000),   -- Aktionspreis, null = normaler Preis
   verfuegbar boolean not null default true,
-  sort int not null default 1000
+  sort int not null default 1000,
+  bestand int check (bestand between 0 and 9999),   -- trägt das Team von Hand ein, 0 = ausverkauft, null = keine Angabe
+  -- Von der Packung abgeschrieben: {allergene, spuren, vegan, halal, am}. null = noch nicht geprüft
+  angaben jsonb,
+  -- Snack-Tüte: ids der enthaltenen Artikel. null = normaler Artikel
+  inhalt text[] check (cardinality(inhalt) between 2 and 6)
+);
+
+-- Snack der Woche, höchstens einer. cent = Angebotspreis, null = normaler Preis
+create table shop.tipp (
+  id boolean primary key default true check (id),
+  produkt text not null references shop.produkte on delete cascade,
+  cent int check (cent between 1 and 10000),
+  text text not null default '' check (length(text) <= 120),
+  bis date not null
+);
+
+-- Wünsche fürs Sortiment. Erst wenn das Team einen Wunsch freigibt, sehen ihn alle und können abstimmen.
+create table shop.wuensche (
+  id uuid primary key default gen_random_uuid(),
+  text text not null check (length(text) between 2 and 60),
+  frei boolean not null default false,
+  von bytea,                         -- Hash aus Name und Klasse, siehe shop.wer()
+  erstellt timestamptz not null default now()
+);
+create unique index on shop.wuensche (lower(text));
+create table shop.stimmen (
+  wunsch uuid not null references shop.wuensche on delete cascade,
+  wer bytea not null,
+  primary key (wunsch, wer)
 );
 
 -- Nur Team und Admins haben ein Konto mit Code. Schüler melden sich mit Name und Klasse an.
@@ -74,10 +113,12 @@ create table shop.bestellungen (
   name text not null, klasse text not null,
   datum date not null, pause int not null references shop.pausen,
   schluss timestamp not null,       -- Ortszeit
-  positionen jsonb not null,        -- [{id,name,menge,cent}], Preise vom Zeitpunkt der Bestellung
+  positionen jsonb not null,        -- [{id,name,menge,cent,inhalt?:[{id,name}]}], Preise vom Zeitpunkt der Bestellung
   summe_cent int not null,
+  geschenk jsonb,                    -- {fuer, nachricht}
   status text not null default 'neu' check (status in ('neu','gepackt','abgeholt','nicht_abgeholt','storniert')),
   erstellt timestamptz not null default now(),
+  erlassen boolean not null default false,   -- nicht abgeholt, zählt aber nicht für die Sperre
   unique (datum, code)
 );
 create index on shop.bestellungen (sitzung_id);
@@ -88,6 +129,9 @@ alter table shop.abholtage     enable row level security;
 alter table shop.packtermine   enable row level security;
 alter table shop.schliessungen enable row level security;
 alter table shop.produkte      enable row level security;
+alter table shop.tipp          enable row level security;
+alter table shop.wuensche      enable row level security;
+alter table shop.stimmen       enable row level security;
 alter table shop.personen      enable row level security;
 alter table shop.sitzungen     enable row level security;
 alter table shop.bestellungen  enable row level security;
@@ -154,9 +198,13 @@ create function shop.neue_sitzung(p_person uuid, p_name text, p_klasse text, p_d
 language plpgsql volatile set search_path = '' as $$
 declare t text := encode(extensions.gen_random_bytes(32), 'hex');
 begin
-  -- Aufräumen: abgelaufene Anmeldungen und alte Bestellungen
+  -- Aufräumen: abgelaufene Anmeldungen und Namen in alten Bestellungen
   delete from shop.sitzungen where gueltig_bis < now();
-  delete from shop.bestellungen where datum < shop.jetzt()::date - (select loeschen_nach_tagen from shop.einstellungen);
+  -- Für die Auswertung bleiben Artikel, Termin und Preis, aber kein Name.
+  delete from shop.bestellungen where status = 'storniert' and datum < shop.jetzt()::date - (select loeschen_nach_tagen from shop.einstellungen);
+  update shop.bestellungen set name = '', klasse = '', geschenk = null, sitzung_id = null,
+      status = case when status in ('neu','gepackt') then 'nicht_abgeholt' else status end
+   where name <> '' and datum < shop.jetzt()::date - (select loeschen_nach_tagen from shop.einstellungen);
   insert into shop.sitzungen (token_hash, person_id, name, klasse, gueltig_bis)
   values (sha256(convert_to(t,'UTF8')), p_person, p_name, p_klasse, now() + p_dauer);
   return t;
@@ -194,10 +242,51 @@ end $$;
 
 create function shop.als_json(b shop.bestellungen) returns jsonb
 language sql stable set search_path = '' as $$
-  select to_jsonb(b) - 'sitzung_id' - 'schluss' || jsonb_build_object(
+  select to_jsonb(b) - 'sitzung_id' - 'schluss' - 'erlassen' || jsonb_build_object(
     'schluss', to_char(b.schluss, 'YYYY-MM-DD"T"HH24:MI'),
     'stornierbar', b.status = 'neu' and shop.jetzt() < b.schluss,
     'entfaellt', b.status in ('neu','gepackt') and shop.faellt_aus(b.datum, b.pause))
+$$;
+
+-- Tüten in einzelne Artikel zerlegen, wie stuecke() in js/sortiment.js
+create function shop.pausiert() returns boolean language sql stable set search_path = '' as $$
+  select pause_an and (pause_bis is null or pause_bis >= shop.jetzt()::date) from shop.einstellungen
+$$;
+
+create function shop.stuecke(p_positionen jsonb) returns table (id text, menge int)
+language sql immutable set search_path = '' as $$
+  select t->>'id', sum((x->>'menge')::int)::int
+    from jsonb_array_elements(p_positionen) x, jsonb_array_elements(coalesce(x->'inhalt', jsonb_build_array(x))) t group by 1
+$$;
+
+create function shop.preis(p shop.produkte) returns int
+language sql stable set search_path = '' as $$
+  select least(p.cent, case when p.aktion then p.aktion_cent end,
+    (select t.cent from shop.tipp t where t.produkt = p.id and t.bis >= shop.jetzt()::date))
+$$;
+
+-- Vergleichspreis: normaler Preis, bei Tüten die Summe der einzelnen Artikel
+create function shop.statt(p shop.produkte) returns int
+language sql stable set search_path = '' as $$
+  select case when p.inhalt is null then p.cent else (select sum(shop.preis(t))::int from shop.produkte t where t.id = any(p.inhalt)) end
+$$;
+
+create function shop.wer(s shop.sitzungen) returns bytea
+language sql immutable set search_path = '' as $$ select sha256(convert_to(lower(s.name || '|' || s.klasse), 'UTF8')) $$;
+
+-- Wer hat zuletzt etwas nicht abgeholt, und bis wann ist er gesperrt? Termine, die ausgefallen sind, zählen nicht.
+create function shop.nicht_abgeholt() returns table (name text, klasse text, anzahl int, bis date)
+language sql stable set search_path = '' as $$
+  select min(b.name), min(b.klasse), count(*)::int,
+         case when count(*) >= e.sperre_ab and max(b.datum) + e.sperre_tage >= shop.jetzt()::date then max(b.datum) + e.sperre_tage end
+    from shop.bestellungen b, shop.einstellungen e
+   where b.status = 'nicht_abgeholt' and not b.erlassen and b.name <> '' and not shop.faellt_aus(b.datum, b.pause)
+     and b.datum >= shop.jetzt()::date - e.sperre_zeitraum
+   group by lower(b.name), lower(b.klasse), e.sperre_ab, e.sperre_tage
+$$;
+create function shop.gesperrt_bis(p_name text, p_klasse text) returns date
+language sql stable set search_path = '' as $$
+  select bis from shop.nicht_abgeholt() where lower(name) = lower(p_name) and lower(klasse) = lower(p_klasse)
 $$;
 
 -- ---------- Funktionen für den Shop ----------
@@ -206,7 +295,10 @@ create function public.shop_start() returns jsonb
 language sql stable security definer set search_path = '' as $$
   with f as (select * from shop.abholfenster(shop.jetzt()))
   select jsonb_build_object(
-    'produkte', (select coalesce(jsonb_agg(to_jsonb(p) - 'sort' order by p.sort, p.name), '[]') from shop.produkte p),
+    'produkte', (select coalesce(jsonb_agg(to_jsonb(p) - 'sort' || jsonb_build_object(
+        'cent', shop.preis(p), 'normal', shop.statt(p), 'basis', p.cent) order by p.sort, p.name), '[]') from shop.produkte p),
+    'pause', (select jsonb_build_object('text', pause_text, 'bis', pause_bis) from shop.einstellungen where shop.pausiert()),
+    'tipp', (select to_jsonb(t) - 'id' from shop.tipp t where t.bis >= shop.jetzt()::date),
     'fenster', jsonb_build_object(
       'schluss', (select to_char(min(schluss), 'YYYY-MM-DD"T"HH24:MI') from f),
       'packtag', (select min(packtag) from f),
@@ -250,9 +342,9 @@ language sql volatile security definer set search_path = '' as $$
   delete from shop.sitzungen where token_hash = sha256(convert_to(p_token,'UTF8'))
 $$;
 
-create function public.shop_bestellen(p_token text, p_id uuid, p_positionen jsonb, p_datum date, p_pause int, p_summe int)
+create function public.shop_bestellen(p_token text, p_id uuid, p_positionen jsonb, p_datum date, p_pause int, p_summe int, p_geschenk jsonb default null)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
-declare r shop.sitzungen; e shop.einstellungen; b shop.bestellungen; pos jsonb; s int; f record; anzahl int;
+declare r shop.sitzungen; e shop.einstellungen; b shop.bestellungen; pos jsonb; s int; f record; anzahl int; sperre date;
 begin
   r := shop.gast(p_token);
   perform 1 from shop.sitzungen where id = r.id for update;   -- eine Bestellung nach der anderen
@@ -262,18 +354,36 @@ begin
     if b.sitzung_id is distinct from r.id then raise exception 'Ungültige Bestellung.'; end if;
     return shop.als_json(b);
   end if;
+  if shop.pausiert() then raise exception 'Die eSG hat gerade geschlossen. Zurzeit kannst du nichts bestellen.'; end if;
+  if p_geschenk is not null and jsonb_typeof(p_geschenk) <> 'null' then
+    p_geschenk := jsonb_build_object('fuer', trim(coalesce(p_geschenk->>'fuer', '')), 'nachricht', trim(coalesce(p_geschenk->>'nachricht', '')));
+    if length(p_geschenk->>'fuer') not between 1 and 60 or length(p_geschenk->>'nachricht') > 120 then
+      raise exception 'Bitte gib an, für wen das Geschenk ist. Die Nachricht darf höchstens 120 Zeichen haben.'; end if;
+  else p_geschenk := null; end if;
+  sperre := shop.gesperrt_bis(r.name, r.klasse);
+  if sperre is not null then
+    raise exception 'Du hast mehrere Bestellungen nicht abgeholt und kannst bis zum % nichts bestellen. Sprich das Team an, wenn das nicht stimmt.', to_char(sperre, 'DD.MM.'); end if;
   select * into e from shop.einstellungen;
   if jsonb_typeof(p_positionen) is distinct from 'array' or jsonb_array_length(p_positionen) not between 1 and 60 then
     raise exception 'Der Warenkorb ist leer.'; end if;
-  select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'menge', x.menge, 'cent', p.cent) order by p.sort),
-         sum(p.cent * x.menge), count(*)
+  select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'menge', x.menge, 'cent', shop.preis(p))
+           || case when p.inhalt is null then '{}' else jsonb_build_object('inhalt',
+                (select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name) order by array_position(p.inhalt, t.id)) from shop.produkte t where t.id = any(p.inhalt))) end order by p.sort),
+         sum(shop.preis(p) * x.menge), count(*)
     into pos, s, anzahl
     from jsonb_to_recordset(p_positionen) x(id text, menge int) join shop.produkte p on p.id = x.id
-   where p.verfuegbar and x.menge between 1 and 50;
+   where p.verfuegbar and x.menge between 1 and 50
+     and not exists (select 1 from shop.produkte t where t.id = any(p.inhalt) and not t.verfuegbar);
   if anzahl <> jsonb_array_length(p_positionen) then
     raise exception 'Ein Artikel ist gerade nicht mehr verfügbar. Bitte prüfe deinen Warenkorb.'; end if;
   if (select count(distinct x->>'id') from jsonb_array_elements(p_positionen) x) <> anzahl then
     raise exception 'Ungültige Bestellung.'; end if;
+  select p.name, p.bestand as rest into f
+    from shop.stuecke(pos) x join shop.produkte p on p.id = x.id
+   where p.bestand < x.menge limit 1;
+  if found then
+    raise exception '%', case when f.rest = 0 then format('%s ist gerade ausverkauft.', f.name) else format('Von %s ist nur noch %s da.', f.name, f.rest) end
+      || ' Dein Warenkorb wurde angepasst, bitte prüfe ihn.'; end if;
   if s <> p_summe then raise exception 'Ein Preis hat sich geändert. Bitte prüfe deinen Warenkorb.'; end if;
   if s < e.min_cent then raise exception 'Der Mindestbestellwert ist nicht erreicht.'; end if;
   if s > e.max_cent then raise exception 'Der Höchstbestellwert ist überschritten.'; end if;
@@ -284,8 +394,8 @@ begin
     raise exception 'Diese Abholzeit ist nicht mehr wählbar. Bitte such dir eine neue aus.' using errcode = 'P0409'; end if;
   loop
     begin
-      insert into shop.bestellungen (id, code, sitzung_id, name, klasse, datum, pause, schluss, positionen, summe_cent)
-      values (p_id, shop.zufall('ACDEFHJKMNPRTUVWXY34679', 4), r.id, r.name, r.klasse, p_datum, p_pause, f.schluss, pos, s)
+      insert into shop.bestellungen (id, code, sitzung_id, name, klasse, datum, pause, schluss, positionen, summe_cent, geschenk)
+      values (p_id, shop.zufall('ACDEFHJKMNPRTUVWXY34679', 4), r.id, r.name, r.klasse, p_datum, p_pause, f.schluss, pos, s, p_geschenk)
       returning * into b;
       exit;
     exception when unique_violation then
@@ -300,8 +410,40 @@ language plpgsql stable security definer set search_path = '' as $$
 declare r shop.sitzungen;
 begin
   r := shop.gast(p_token);
-  return (select coalesce(jsonb_agg(shop.als_json(b) order by b.erstellt desc), '[]')
-    from (select * from shop.bestellungen where sitzung_id = r.id order by erstellt desc limit 10) b);
+  return jsonb_build_object('gesperrt_bis', shop.gesperrt_bis(r.name, r.klasse),
+    'bestellungen', (select coalesce(jsonb_agg(shop.als_json(b) order by b.erstellt desc), '[]')
+      from (select * from shop.bestellungen where sitzung_id = r.id order by erstellt desc limit 10) b));
+end $$;
+
+-- Freigegebene Wünsche und die eigenen, die noch auf das Team warten
+create function public.shop_wuensche(p_token text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare ich bytea := shop.wer(shop.gast(p_token));
+begin
+  return (select coalesce(jsonb_agg(to_jsonb(x) order by x.frei desc, x.stimmen desc, x.text), '[]') from (
+    select w.id, w.text, w.frei, (select count(*) from shop.stimmen s where s.wunsch = w.id) as stimmen,
+           exists (select 1 from shop.stimmen s where s.wunsch = w.id and s.wer = ich) as meine
+      from shop.wuensche w where w.frei or w.von = ich) x);
+end $$;
+
+create function public.shop_wunsch(p_token text, p_text text) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare ich bytea := shop.wer(shop.gast(p_token)); t text := regexp_replace(trim(coalesce(p_text,'')), '\s+', ' ', 'g'); i uuid;
+begin
+  if length(t) not between 2 and 60 then raise exception 'Bitte schreib in höchstens 60 Zeichen, was du dir wünschst.'; end if;
+  if (select count(*) from shop.wuensche where von = ich and not frei) >= 3 then
+    raise exception 'Du hast schon 3 Wünsche eingereicht. Warte, bis das Team sie angesehen hat.'; end if;
+  insert into shop.wuensche (text, von) values (t, ich) on conflict do nothing returning id into i;
+  if i is null then raise exception 'Diesen Wunsch gibt es schon.'; end if;
+  insert into shop.stimmen values (i, ich);
+end $$;
+
+create function public.shop_stimme(p_token text, p_id uuid, p_an boolean) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare ich bytea := shop.wer(shop.gast(p_token));
+begin
+  if p_an then insert into shop.stimmen select id, ich from shop.wuensche where id = p_id and frei on conflict do nothing;
+  else delete from shop.stimmen where wunsch = p_id and wer = ich; end if;
 end $$;
 
 create function public.shop_stornieren(p_token text, p_id uuid) returns void
@@ -334,6 +476,82 @@ begin
   if not found then raise exception 'Diese Bestellung wurde storniert.'; end if;
 end $$;
 
+-- Shop pausieren und wieder öffnen
+create function public.shop_pause(p_token text, p_an boolean, p_text text, p_bis date) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  perform shop.person(p_token, array['team','admin']);
+  update shop.einstellungen set pause_an = p_an, pause_text = trim(coalesce(p_text, '')), pause_bis = p_bis where id;
+end $$;
+
+-- [{id, bestand}], bestand null = keine Angabe
+create function public.shop_bestand(p_token text, p_werte jsonb) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  perform shop.person(p_token, array['team','admin']);
+  update shop.produkte p set bestand = x.bestand from jsonb_to_recordset(p_werte) x(id text, bestand int) where p.id = x.id;
+end $$;
+
+-- p_angaben null = zurück auf „noch nicht geprüft“
+create function public.shop_angaben(p_token text, p_id text, p_angaben jsonb) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare erlaubt jsonb := '["Gluten","Krebstiere","Eier","Fisch","Erdnüsse","Soja","Milch","Schalenfrüchte","Sellerie","Senf","Sesam","Sulfite","Lupinen","Weichtiere"]';
+begin
+  perform shop.person(p_token, array['team','admin']);
+  if p_angaben is not null and jsonb_typeof(p_angaben) <> 'null' then
+    if jsonb_typeof(p_angaben->'allergene') is distinct from 'array' or jsonb_typeof(p_angaben->'spuren') is distinct from 'array'
+       or jsonb_typeof(p_angaben->'vegan') is distinct from 'boolean' or jsonb_typeof(p_angaben->'halal') is distinct from 'boolean'
+       or not erlaubt @> (p_angaben->'allergene') or not erlaubt @> (p_angaben->'spuren') then
+      raise exception 'Ungültige Angaben.'; end if;
+    p_angaben := jsonb_build_object('allergene', p_angaben->'allergene', 'spuren', p_angaben->'spuren',
+      'vegan', p_angaben->'vegan', 'halal', p_angaben->'halal', 'am', shop.jetzt()::date);
+  else p_angaben := null; end if;
+  update shop.produkte set angaben = p_angaben where id = p_id;
+end $$;
+
+create function public.shop_nicht_abgeholt(p_token text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform shop.person(p_token, array['team','admin']);
+  return (select coalesce(jsonb_agg(to_jsonb(x) order by x.bis desc nulls last, x.anzahl desc, x.name), '[]') from shop.nicht_abgeholt() x);
+end $$;
+
+create function public.shop_erlassen(p_token text, p_name text, p_klasse text) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  perform shop.person(p_token, array['team','admin']);
+  update shop.bestellungen set erlassen = true
+   where status = 'nicht_abgeholt' and lower(name) = lower(p_name) and lower(klasse) = lower(p_klasse);
+end $$;
+
+create function public.shop_team_wuensche(p_token text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform shop.person(p_token, array['team','admin']);
+  return (select coalesce(jsonb_agg(to_jsonb(x) order by x.frei, x.stimmen desc, x.text), '[]') from (
+    select w.id, w.text, w.frei, (select count(*) from shop.stimmen s where s.wunsch = w.id) as stimmen from shop.wuensche w) x);
+end $$;
+
+-- Gibt einen Wunsch frei (auch mit geändertem Text). p_id null = eigener Vorschlag vom Team
+create function public.shop_wunsch_frei(p_token text, p_id uuid, p_text text) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare t text := regexp_replace(trim(coalesce(p_text,'')), '\s+', ' ', 'g');
+begin
+  perform shop.person(p_token, array['team','admin']);
+  if length(t) not between 2 and 60 then raise exception 'Der Text muss 2 bis 60 Zeichen lang sein.'; end if;
+  if exists (select 1 from shop.wuensche where lower(text) = lower(t) and id is distinct from p_id) then
+    raise exception 'Diesen Wunsch gibt es schon.'; end if;
+  if p_id is null then insert into shop.wuensche (text, frei) values (t, true);
+  else update shop.wuensche set text = t, frei = true where id = p_id; end if;
+end $$;
+
+create function public.shop_wunsch_loeschen(p_token text, p_id uuid) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  perform shop.person(p_token, array['team','admin']);
+  delete from shop.wuensche where id = p_id;
+end $$;
+
 create function public.shop_verfuegbar(p_token text, p_id text, p_verfuegbar boolean) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 begin
@@ -341,24 +559,54 @@ begin
   update shop.produkte set verfuegbar = p_verfuegbar where id = p_id;
 end $$;
 
--- ---------- Verwaltung (Admin) ----------
+-- ---------- Verwaltung: Sortiment (Team), Personen, Kalender und Auswertung (Admin) ----------
 
 create function public.shop_produkt_speichern(p_token text, p_produkt jsonb) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 begin
-  perform shop.person(p_token, array['admin']);
-  insert into shop.produkte (id, name, cent, kategorie, bild, aktion)
+  perform shop.person(p_token, array['team','admin']);
+  if (p_produkt->>'aktion_cent')::int >= (p_produkt->>'cent')::int then raise exception 'Der Aktionspreis muss unter dem normalen Preis liegen.'; end if;
+  if exists (select 1 from jsonb_array_elements_text(nullif(p_produkt->'inhalt', 'null')) x
+      where not exists (select 1 from shop.produkte p where p.id = x and p.inhalt is null)) then
+    raise exception 'In eine Tüte passen nur einzelne Artikel aus dem Sortiment.'; end if;
+  insert into shop.produkte (id, name, cent, kategorie, bild, aktion, aktion_cent, inhalt)
   values (p_produkt->>'id', trim(p_produkt->>'name'), (p_produkt->>'cent')::int, trim(p_produkt->>'kategorie'),
-          coalesce(p_produkt->>'bild',''), coalesce((p_produkt->>'aktion')::boolean, false))
+          coalesce(p_produkt->>'bild',''), coalesce((p_produkt->>'aktion')::boolean, false), (p_produkt->>'aktion_cent')::int,
+          (select array_agg(distinct x) from jsonb_array_elements_text(nullif(p_produkt->'inhalt', 'null')) x))
   on conflict (id) do update set name = excluded.name, cent = excluded.cent, kategorie = excluded.kategorie,
-    bild = excluded.bild, aktion = excluded.aktion;
+    bild = excluded.bild, aktion = excluded.aktion, aktion_cent = excluded.aktion_cent, inhalt = excluded.inhalt;
 end $$;
 
 create function public.shop_produkt_loeschen(p_token text, p_id text) returns void
 language plpgsql volatile security definer set search_path = '' as $$
+declare t text;
+begin
+  perform shop.person(p_token, array['team','admin']);
+  select name into t from shop.produkte where p_id = any(inhalt) limit 1;
+  if t is not null then raise exception 'Der Artikel steckt in der Snack-Tüte „%“. Ändere oder lösche zuerst die Tüte.', t; end if;
+  delete from shop.produkte where id = p_id;
+end $$;
+
+-- p_produkt null = kein Snack der Woche
+create function public.shop_tipp(p_token text, p_produkt text, p_cent int, p_text text, p_bis date) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  perform shop.person(p_token, array['team','admin']);
+  if p_cent >= (select cent from shop.produkte where id = p_produkt) then
+    raise exception 'Der Angebotspreis muss unter dem normalen Preis liegen.'; end if;
+  delete from shop.tipp where id;   -- Supabase verlangt immer ein where
+  if p_produkt is not null then
+    insert into shop.tipp (produkt, cent, text, bis) values (p_produkt, p_cent, trim(coalesce(p_text,'')), p_bis); end if;
+end $$;
+
+-- Verkäufe ohne Namen. Gerechnet wird in js/auswertung.js.
+create function public.shop_auswertung(p_token text, p_von date) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
 begin
   perform shop.person(p_token, array['admin']);
-  delete from shop.produkte where id = p_id;
+  return (select coalesce(jsonb_agg(jsonb_build_object('datum', datum, 'pause', pause, 'status', status,
+      'positionen', positionen, 'summe_cent', summe_cent) order by datum, pause), '[]')
+    from shop.bestellungen where status in ('abgeholt','nicht_abgeholt') and datum >= p_von);
 end $$;
 
 create function public.shop_personen(p_token text) returns jsonb

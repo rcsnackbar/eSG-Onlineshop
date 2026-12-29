@@ -18,7 +18,20 @@ export const zeitraum = s => s.von === s.bis ? datumVoll(s.von) : `${datumKurz(s
 /* Feiertage, die ohnehin in Ferien liegen, nicht extra nennen */
 export const ohneDoppelte = liste => liste.filter(s => s.art !== "feiertag" || !liste.some(f => f.art === "ferien" && f.von <= s.von && s.bis <= f.bis));
 export const zeitpunkt = t => `${tagName(t.slice(0, 10))} um ${t.slice(11, 16)} Uhr`;
-export const artikel = b => b.positionen.map(p => `${p.menge}× ${p.name}`).join(", ");
+export const artikel = b => b.positionen.map(p => `${p.menge}× ${p.name}${p.inhalt ? ` (${p.inhalt.map(t => t.name).join(", ")})` : ""}`).join(", ");
+
+/* Bestand, wie ihn das Team eingetragen hat. Infinity = keine Angabe */
+export const frei = p => p.teile ? Math.min(...p.teile.map(frei)) : p.bestand ?? Infinity;
+export const da = p => p.verfuegbar && frei(p) > 0 && (!p.teile || p.teile.every(da));
+/* Verknüpft Snack-Tüten mit ihren Artikeln. Allergene einer Tüte ergeben sich aus dem Inhalt. */
+export function verknuepfe(produkte) {
+  for (const p of produkte) if (p.inhalt) {
+    p.teile = p.inhalt.map(id => produkte.find(x => x.id === id)).filter(Boolean);
+    const a = p.teile.map(t => t.angaben), alle = k => [...new Set(a.flatMap(x => x[k]))];
+    p.angaben = a.length && a.every(Boolean) ? { allergene: alle("allergene"), spuren: alle("spuren").filter(s => !alle("allergene").includes(s)), vegan: a.every(x => x.vegan), halal: a.every(x => x.halal) } : null;
+  }
+  return produkte;
+}
 
 /* wie Object.groupBy, das ältere iPads noch nicht kennen */
 export const gruppiere = (liste, f) => { const g = {}; for (const x of liste) (g[f(x)] ??= []).push(x); return g; };

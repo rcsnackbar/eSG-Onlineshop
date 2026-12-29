@@ -4,8 +4,8 @@ Snacks vorbestellen, in der Pause im Bistro abholen, dort bezahlen: https://rcsn
 
 | Seite | Für wen |
 |---|---|
-| `index.html` | Schülerinnen und Schüler: mit Name und Klasse anmelden, bestellen, stornieren, Beleg als PDF |
-| `team.html` | Team, Anmeldung mit Name und Code: Packliste, Ausgabe mit SumUp-Liste, Artikel als ausverkauft markieren. Admins zusätzlich: Preise, freie Tage und Teammitglieder |
+| `index.html` | Schülerinnen und Schüler: mit Name und Klasse anmelden, bestellen, stornieren, Beleg als PDF. Dazu Snack der Woche, Snack-Tüten, Allergenfilter, nochmal bestellen, verschenken und Wünsche fürs Sortiment |
+| `team.html` | Team, Anmeldung mit Name und Code: Packliste, Ausgabe mit SumUp-Liste, Sortiment mit Aktionen und Snack-Tüten, Bestand, Wünsche, Shop pausieren. Admins zusätzlich: Auswertung, freie Tage und Teammitglieder |
 
 ## Abholzeiten
 
@@ -17,11 +17,19 @@ Eine Bestellung wird beim nächsten Packtermin gepackt und ist in den Pausen dan
 | Mi nach der 2. Pause | Mi 6. Pause, Do 1./2. Pause |
 | Do nach der 2. Pause | Do 6. Pause, Fr 1./2. Pause, Mo 1./2. Pause |
 
-Ferien und gesetzliche Feiertage in Rheinland-Pfalz sind bis April 2030 eingetragen (Quelle: [Bildungsministerium](https://bm.rlp.de/service/ferientermine)). An freien Tagen wird weder gepackt noch ausgegeben, und nichts bleibt länger als 7 Tage gepackt liegen, also nie über die Ferien. **Bewegliche Ferientage und Studientage legt die Schule fest. Ein Admin trägt sie unter „Freie Tage“ ein.**
+Ferien und gesetzliche Feiertage in Rheinland-Pfalz sind bis April 2030 eingetragen (Quelle: [Bildungsministerium](https://bm.rlp.de/service/ferientermine)). An freien Tagen wird weder gepackt noch ausgegeben, und nichts bleibt länger als 7 Tage gepackt liegen, also nie über die Ferien. **Bewegliche Ferientage und Studientage legt die Schule fest. Ein Admin trägt sie unter „Öffnung“ ein.**
 
 ## Anmeldung
 
 Schülerinnen und Schüler geben nur Name und Klasse ein. Das wird nicht geprüft: Theoretisch kann jemand unter fremdem Namen bestellen. Fremde Bestellungen sehen oder stornieren geht trotzdem nicht, weil jede Bestellung am Gerät hängt, auf dem sie aufgegeben wurde. Der Teambereich zeigt alle Namen und Bestellungen und ist deshalb mit einem Code geschützt.
+
+## Regeln im Shop
+
+- **Allergene:** Das Team trägt sie unter „Sortiment“ von der Packung ein. Ohne Eintrag steht am Artikel „noch nicht geprüft“, und jeder Filter blendet ihn aus. Bitte nie schätzen.
+- **Preise:** Aktionen laufen, bis das Team sie beendet. Der Snack der Woche endet von selbst. Der Vergleichspreis einer Snack-Tüte ist die Summe der einzelnen Artikel.
+- **Bestand:** Die Zahl trägt das Team von Hand ein, Bestellungen ändern sie nicht. 0 heißt ausverkauft.
+- **Nicht abgeholt:** Ab 2 Bestellungen in 60 Tagen ist der Name 14 Tage gesperrt. Weil Namen nicht geprüft werden, kann das auch Unschuldige treffen. Das Team hebt die Sperre unter „Ausgabe“ auf. Ausgefallene Termine zählen nicht.
+- **Auswertung:** Zählt nur abgeholte Online-Bestellungen. Nach 90 Tagen werden Namen und Nachrichten gelöscht, Artikel, Termin und Preis bleiben.
 
 ## Testbetrieb und echter Betrieb
 
@@ -38,8 +46,8 @@ Kostenlose Supabase-Projekte pausieren, wenn sie etwa eine Woche nicht benutzt w
 
 ## Ändern
 
-- **Preise, Artikel, Teammitglieder, freie Tage:** im Teambereich, nicht im Code.
-- **Neues Produktbild:** Datei in `bilder/` hochladen und den Dateinamen beim Artikel eintragen.
+- **Preise, Artikel, Aktionen, Tüten, Teammitglieder, freie Tage:** im Teambereich, nicht im Code.
+- **Neues Produktbild:** beim Artikel auf „Bearbeiten“ und ein Foto auswählen. Es wird automatisch verkleinert.
 - **Pausen, Packtermine, Ferien:** in `js/kalender.js` und in der Datenbank (Tabellen im Schema `shop`). Ein Test prüft, dass beide gleich rechnen.
 - **Klassen, Bestellwert:** `js/config.js`, Bestellwert auch in `shop.einstellungen`.
 

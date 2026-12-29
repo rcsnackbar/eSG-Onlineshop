@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+globalThis.document = { documentElement: { dataset: {} } };   // ui.js lädt daten.js, das die Seite erwartet
+const { alsCsv, beginn, beispielZeilen, rechne } = await import("../js/auswertung.js");
+const { ALLERGENE, SORTIMENT, stuecke } = await import("../js/sortiment.js");
+const { readFileSync } = await import("node:fs");
+
+const pos = (id, menge, cent) => ({ id, name: id, menge, cent });
+const z = (datum, pause, status, ...positionen) => ({ datum, pause, status, positionen, summe_cent: positionen.reduce((s, p) => s + p.menge * p.cent, 0) });
+
+test("Auswertung zählt nur Abgeholtes und zeigt leere Wochen", () => {
+  const a = rechne([z("2027-01-12", 1, "abgeholt", pos("a", 2, 50), pos("b", 1, 100)), z("2027-01-13", 2, "abgeholt", pos("a", 1, 50)), z("2027-01-26", 2, "nicht_abgeholt", pos("a", 9, 50))], "2027-01-12", "2027-01-31", false);
+  assert.deepEqual([a.umsatz, a.anzahl, a.schnitt, a.verpasst], [250, 2, 125, 33]);
+  assert.deepEqual(a.verlauf, [["2027-01-11", 250], ["2027-01-18", 0], ["2027-01-25", 0]]);
+  assert.deepEqual(a.artikel.map(x => [x.name, x.menge]), [["a", 3], ["b", 1]]);
+  assert.deepEqual(a.pausen, [["1", 1], ["2", 1], ["6", 0]]);
+});
+test("Zeiträume", () => {
+  assert.equal(beginn("30", "2027-01-30"), "2027-01-01");
+  assert.equal(beginn("jahr", "2027-07-31"), "2026-08-01"); assert.equal(beginn("jahr", "2027-08-01"), "2027-08-01");
+});
+test("CSV ohne Formeln, Beispieldaten immer gleich", () => {
+  assert.match(alsCsv([z("2027-01-12", 1, "abgeholt", pos("=1+1", 1, 150))]), /"'=1\+1";1;1,50$/);
+  assert.deepEqual(beispielZeilen("2026-10-01", "2026-12-29"), beispielZeilen("2026-10-01", "2026-12-29"));
+});
+test("Snack-Tüten sind günstiger als einzeln und bestehen aus Artikeln im Sortiment", () => {
+  for (const t of SORTIMENT.filter(p => p.inhalt)) {
+    const teile = t.inhalt.map(id => SORTIMENT.find(p => p.id === id));
+    assert.ok(teile.every(Boolean), t.name); assert.ok(t.cent < teile.reduce((s, p) => s + p.cent, 0), t.name);
+  }
+  assert.deepEqual(stuecke([{ id: "t", menge: 2, inhalt: [{ id: "a" }] }, { id: "a", menge: 1 }]).map(x => [x.id, x.menge]), [["a", 2], ["a", 1]]);
+});
+test("Allergenliste in JavaScript und SQL gleich, kein Artikel vorab als geprüft eingetragen", () => {
+  assert.ok(readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8").includes(JSON.stringify(ALLERGENE)));
+  assert.equal(ALLERGENE.length, 14); assert.ok(SORTIMENT.every(p => p.angaben === null));
+});

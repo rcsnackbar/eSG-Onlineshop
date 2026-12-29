@@ -1,13 +1,15 @@
 import { CONFIG, TESTBETRIEB } from "./config.js";
-import { jetztLokal, PAUSEN } from "./kalender.js";
-import { KATEGORIEN } from "./sortiment.js";
+import { jetztLokal, PAUSEN, plusTage } from "./kalender.js";
+import { ALLERGENE, KATEGORIEN } from "./sortiment.js";
 import { ruf, sitzung } from "./daten.js";
-import { $, abmelden, artikel, datumVoll, esc, eur, frage, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, zeitpunkt, zeitraum } from "./ui.js";
+import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, eur, frage, frei, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
 import { belegPdf } from "./beleg.js";
 
 const STATUS = { neu: "Bestellt", gepackt: "Abholbereit", abgeholt: "Abgeholt", nicht_abgeholt: "Nicht abgeholt", storniert: "Storniert" };
 const BILD_FEHLT = '<span class="ph">🍬</span>';
-let produkte = [], fenster = { zeiten: [] }, frei = [], korb = {}, zeit = "", kategorie = "Alle", letzte = null;
+let produkte = [], fenster = { zeiten: [] }, schliessungen = [], tipp = null, pause = null, gesperrt = null, korb = {}, zeit = "", kategorie = "Alle", letzte = null;
+const filter = { ohne: new Set(), vegan: false, halal: false };   // bleibt nur im Speicher, ist ja etwas Persönliches
+let letzteBest = null;   // für „Nochmal bestellen“
 let bestellId = null;   // bleibt bei erneutem Senden gleich, damit nichts doppelt ankommt
 
 const zeige = id => { ["v-login", "v-shop", "v-co", "v-done"].forEach(v => $(v).classList.toggle("hidden", v !== id)); scrollTo(0, 0); };
@@ -17,23 +19,47 @@ const summe = () => imKorb().reduce((s, p) => s + p.cent * korb[p.id], 0);
 /* ---------- Laden ---------- */
 async function laden() {
   const s = await ruf("start");
-  ({ produkte, fenster } = s); frei = s.schliessungen;
-  for (const id in korb) if (!produkte.some(p => p.id === id && p.verfuegbar)) delete korb[id];
+  ({ produkte, fenster, tipp, pause, schliessungen } = s);
+  verknuepfe(produkte);
+  if (kuerzen()) { bestellId = null; meldung("Dein Warenkorb wurde angepasst, weil etwas nicht mehr da ist."); }
   if (!fenster.zeiten.some(z => `${z.datum}|${z.pause}` === zeit)) zeit = "";
   zeichneShop();
 }
+/* Wie viele davon passen insgesamt in den Warenkorb? Tüten und einzelne Artikel teilen sich den Bestand. */
+function hoechstens(p) {
+  if (!da(p)) return 0;
+  const teile = q => (q.teile ?? [q]).map(t => t.id);
+  const rest = (p.teile ?? [p]).map(t => frei(t) - imKorb().reduce((s, q) => s + (q !== p && teile(q).includes(t.id) ? korb[q.id] : 0), 0));
+  return Math.max(0, Math.min(50, ...rest));
+}
+/* Nimmt aus dem Warenkorb, was es nicht mehr gibt. true = etwas geändert */
+function kuerzen() {
+  let neu = false;
+  for (const id in korb) {
+    const p = produkte.find(x => x.id === id), n = p ? Math.min(korb[id], hoechstens(p)) : 0;
+    if (n !== korb[id]) { neu = true; n ? korb[id] = n : delete korb[id]; }
+  }
+  return neu;
+}
 async function ladeMeine() {
-  const liste = (await ruf("meine")).filter(b => b.stornierbar || b.datum >= jetztLokal().slice(0, 10) && b.status !== "storniert");
+  const { bestellungen, gesperrt_bis } = await ruf("meine");
+  gesperrt = gesperrt_bis;
+  $("gesperrt").classList.toggle("hidden", !gesperrt);
+  $("gesperrt").innerHTML = gesperrt ? `<b>Du kannst bis zum ${datumVoll(gesperrt)} nichts bestellen,</b> weil unter deinem Namen mehrere Bestellungen nicht abgeholt wurden. Stimmt das nicht oder warst du krank? Dann sprich das Team an.` : "";
+  letzteBest = bestellungen.find(b => b.status !== "storniert") ?? null;
+  $("letzte").classList.toggle("hidden", !letzteBest || !!gesperrt || !!pause);
+  $("letzte").innerHTML = letzteBest ? `<div><b>Zuletzt bestellt</b><br><span class="klein-text">${esc(artikel(letzteBest))}</span></div><button class="btn" id="wieder">Nochmal bestellen</button>` : "";
+  const liste = bestellungen.filter(b => b.stornierbar || b.datum >= jetztLokal().slice(0, 10) && b.status !== "storniert");
   $("meineBox").classList.toggle("hidden", !liste.length);
   $("meine").innerHTML = liste.map(b => `<div class="best"><span class="c">${esc(b.code)}</span>
     <div><b>${esc(tagName(b.datum))} · ${b.pause}. Pause (${PAUSEN[b.pause].von} Uhr)</b>
-      <span class="st ${b.entfaellt ? "warn" : b.status}">${b.entfaellt ? "Fällt aus" : STATUS[b.status]}</span><br>${esc(artikel(b))} · ${eur(b.summe_cent)}
+      <span class="st ${b.entfaellt ? "warn" : b.status}">${b.entfaellt ? "Fällt aus" : STATUS[b.status]}</span><br>${b.geschenk ? `🎁 Für ${esc(b.geschenk.fuer)}: ` : ""}${esc(artikel(b))} · ${eur(b.summe_cent)}
       ${b.entfaellt ? '<br>An diesem Termin ist keine Ausgabe. Frag bitte beim Team nach.' : ""}</div>
     ${b.stornierbar ? `<button class="link" data-storno="${b.id}">Stornieren</button>` : ""}</div>`).join("");
 }
 async function betreten() {
   kopf();
-  try { await Promise.all([laden(), ladeMeine()]); zeige("v-shop"); }
+  try { await laden(); await Promise.all([ladeMeine(), ladeWuensche()]); zeichneSumme(); zeige("v-shop"); }
   catch (e) {
     if (e.code === "P0401") { sitzung.setzen(null); kopf(); zeige("v-login"); }
     else { zeige("v-login"); $("e-login").textContent = e.code ? e.message : "Der Shop konnte nicht geladen werden."; if (!e.code) console.error(e); }
@@ -41,31 +67,74 @@ async function betreten() {
 }
 
 /* ---------- Sortiment ---------- */
+const angaben = p => p.angaben
+  ? `<div class="ang">${p.angaben.vegan ? '<span class="st gepackt">Vegan</span> ' : ""}${p.angaben.halal ? '<span class="st gepackt">Halal</span> ' : ""}
+    ${p.angaben.allergene.length ? `Enthält: <b>${esc(p.angaben.allergene.join(", "))}</b>` : "Keine Allergene angegeben"}${p.angaben.spuren.length ? `<br>Spuren möglich: ${esc(p.angaben.spuren.join(", "))}` : ""}</div>`
+  : '<div class="ang offen">Allergene noch nicht geprüft</div>';
+const menge = (p, n) => `<div class="qty"><button data-d="-1" aria-label="${esc(p.name)}: weniger" ${n ? "" : "disabled"}>−</button><b>${n}</b>
+    <button data-d="1" aria-label="${esc(p.name)}: mehr" ${n < hoechstens(p) ? "" : "disabled"}>+</button></div>`;
+const preis = p => `<div class="pr">${p.cent < p.normal ? `<s aria-label="statt ${eur(p.normal)}">${eur(p.normal)}</s> ` : ""}${eur(p.cent)}</div>`;
+const bild = p => p.bild ? `<img src="${esc(p.bild)}" alt="" loading="lazy" decoding="async">`
+  : p.teile ? p.teile.map(t => t.bild ? `<img src="${esc(t.bild)}" alt="" loading="lazy" decoding="async">` : BILD_FEHLT).join("") : BILD_FEHLT;
+const inhalt = p => p.teile ? `<div class="inh">${p.teile.map(t => esc(t.name)).join(" + ")}</div>` : "";
+const knapp = p => da(p) && frei(p) <= 3 ? `<div class="knapp">Nur noch wenige da</div>` : "";
+
+/* Was nicht geprüft ist, passt zu keinem Filter */
+const gefiltert = () => filter.vegan || filter.halal || filter.ohne.size > 0;
+const passt = p => !gefiltert() || !!p.angaben && (!filter.vegan || p.angaben.vegan) && (!filter.halal || p.angaben.halal)
+  && ![...p.angaben.allergene, ...p.angaben.spuren].some(a => filter.ohne.has(a));
+
 function karte(p) {
   const n = korb[p.id] || 0, d = document.createElement("div");
-  d.className = `pc${n ? " in" : ""}${p.verfuegbar ? "" : " out"}`;
+  d.className = `pc${n ? " in" : ""}${da(p) ? "" : " out"}`;
   d.dataset.p = p.id;
-  d.innerHTML = `${!p.verfuegbar ? '<span class="bdg red">Ausverkauft</span>' : p.aktion ? '<span class="bdg">Aktion</span>' : ""}
-    <div class="img">${p.bild ? `<img src="${esc(p.bild)}" alt="" loading="lazy" decoding="async">` : BILD_FEHLT}</div>
-    <div class="nm">${esc(p.name)}</div><div class="pr">${eur(p.cent)}</div>
-    <div class="qty"><button data-d="-1" aria-label="${esc(p.name)}: weniger" ${n ? "" : "disabled"}>−</button><b>${n}</b>
-    <button data-d="1" aria-label="${esc(p.name)}: mehr" ${p.verfuegbar ? "" : "disabled"}>+</button></div>`;
+  d.innerHTML = `${!da(p) ? '<span class="bdg red">Ausverkauft</span>' : p.cent < p.normal ? `<span class="bdg gruen">${eur(p.normal - p.cent)} günstiger</span>` : p.aktion ? '<span class="bdg">Aktion</span>' : ""}
+    <div class="img${p.teile ? " tuete" : ""}">${bild(p)}</div>
+    <div class="nm">${esc(p.name)}</div>${inhalt(p)}${preis(p)}${knapp(p)}${angaben(p)}${menge(p, n)}`;
   return d;
+}
+/* 3D-Tüte aus Papier: zeigt, was drin ist. Nur transform, läuft also auch auf langsamen Geräten flüssig. */
+const tuete3d = (liste, schild) => `<div class="t3d" aria-hidden="true"><div class="tk"><div class="hi"></div>
+  ${liste.filter(p => p?.bild).slice(0, 3).map((p, i) => `<img class="sn s${i}" src="${esc(p.bild)}" alt="">`).join("")}
+  <div class="se"></div><div class="vo"><div class="schild">${schild}</div></div></div></div>`;
+let held = "";
+function zeichneHeld() {
+  const l = [tipp && produkte.find(p => p.id === tipp.produkt), ...produkte.filter(p => p.aktion), ...produkte].filter(p => p && da(p) && p.bild);
+  const neu = tuete3d([...new Set(l)], '<img src="bilder/app-192.png" alt="">');
+  if (neu !== held) $("heldTuete").innerHTML = held = neu;   // nur neu bauen, wenn sich etwas ändert, sonst liefe die Animation jedes Mal
+}
+function zeichneTipp() {
+  const p = tipp && produkte.find(x => x.id === tipp.produkt), n = p ? korb[p.id] || 0 : 0;
+  $("tipp").classList.toggle("hidden", !p || !da(p) || !passt(p));
+  if (!p) return;
+  $("tipp").dataset.p = p.id;
+  $("tipp").innerHTML = `<div class="img${p.teile ? " tuete" : ""}">${bild(p)}</div>
+    <div><h2>Snack der Woche</h2><div class="gross">${esc(p.name)}</div>${inhalt(p)}${tipp.text ? `<p>${esc(tipp.text)}</p>` : ""}${angaben(p)}</div>
+    <div class="kauf">${p.cent < p.normal ? `<span class="bdg gruen">${eur(p.normal - p.cent)} günstiger</span>` : ""}${preis(p)}${knapp(p)}${menge(p, n)}<small class="klein-text">bis ${datumKurz(tipp.bis)}</small></div>`;
 }
 function zeichneShop() {
   const kats = [...new Set([...KATEGORIEN, ...produkte.map(p => p.kategorie)])].filter(k => produkte.some(p => p.kategorie === k));
   if (!kats.includes(kategorie)) kategorie = "Alle";
   $("chips").innerHTML = ["Alle", ...kats].map(k => `<button class="chip" data-k="${esc(k)}" aria-pressed="${k === kategorie}">${esc(k)}</button>`).join("");
-  $("aktGrid").replaceChildren(...produkte.filter(p => p.aktion).map(karte));
-  $("aktBox").classList.toggle("hidden", !produkte.some(p => p.aktion));
-  // Unter "Alle" stehen Aktionsartikel nur oben, in ihrer Kategorie aber auch unten.
-  $("grid").replaceChildren(...produkte.filter(p => kategorie === "Alle" ? !p.aktion : p.kategorie === kategorie).map(karte));
+  zeichneTipp(); zeichneHeld();
+  const sicht = produkte.filter(passt), weg = produkte.length - sicht.length, offeneAngaben = produkte.filter(p => !p.angaben).length;
+  $("filterN").textContent = gefiltert() ? " (aktiv)" : "";
+  $("filterInfo").classList.toggle("hidden", !gefiltert());
+  $("filterInfo").textContent = `${weg} von ${produkte.length} Artikeln ausgeblendet.${offeneAngaben ? ` Bei ${offeneAngaben} davon sind die Angaben noch nicht geprüft.` : ""}`;
+  $("aktGrid").replaceChildren(...sicht.filter(p => p.aktion).map(karte));
+  $("aktBox").classList.toggle("hidden", !sicht.some(p => p.aktion));
+  $("tueten").replaceChildren(...sicht.filter(p => p.teile).map(karte));
+  $("tuetenBox").classList.toggle("hidden", !sicht.some(p => p.teile));
+  // Unter "Alle" stehen Tüten und Aktionsartikel nur oben, in ihrer Kategorie aber auch unten.
+  $("grid").replaceChildren(...sicht.filter(p => kategorie === "Alle" ? !p.aktion && !p.teile : p.kategorie === kategorie).map(karte));
 
-  const heute = jetztLokal().slice(0, 10), offen = fenster.zeiten.length > 0;
-  $("schluss").textContent = offen ? `Bestellschluss: ${zeitpunkt(fenster.schluss)}` : "Zurzeit sind keine Abholzeiten eingetragen.";
+  $("pause").classList.toggle("hidden", !pause);
+  if (pause) $("pause").innerHTML = `<h2>Die eSG hat gerade geschlossen</h2><p>${esc(pause.text) || "Zurzeit kannst du nichts bestellen."}${pause.bis ? ` Ab ${esc(tagName(plusTage(pause.bis, 1)))} geht es weiter.` : ""}</p><p class="klein-text">Schon aufgegebene Bestellungen findest du unter „Meine Bestellungen“.</p>`;
+  const heute = jetztLokal().slice(0, 10), offen = fenster.zeiten.length > 0 && !pause;
+  $("schluss").textContent = offen ? `Bestellschluss: ${zeitpunkt(fenster.schluss)}` : pause ? "" : "Zurzeit sind keine Abholzeiten eingetragen.";
   $("schluss2").textContent = offen ? `Bestellschluss für diese Abholzeiten ist ${zeitpunkt(fenster.schluss)}. Bis dahin kannst du kostenlos stornieren.` : "";
   // Nur Schließungen nennen, die die nächsten Abholzeiten betreffen
-  const bald = offen ? ohneDoppelte(frei).filter(s => s.von <= fenster.zeiten.at(-1).datum && s.bis >= heute) : [];
+  const bald = offen ? ohneDoppelte(schliessungen).filter(s => s.von <= fenster.zeiten.at(-1).datum && s.bis >= heute) : [];
   $("frei").classList.toggle("hidden", !bald.length);
   $("frei").innerHTML = bald.length ? `<b>Keine Ausgabe:</b> ${bald.map(s => `${esc(s.name)} (${zeitraum(s)}${s.pausen ? `, nur ${s.pausen.join(". und ")}. Pause` : ""})`).join(" · ")}<br><b>Nächste Abholung:</b> ${esc(tagName(fenster.zeiten[0].datum))}, ${fenster.zeiten[0].pause}. Pause` : "";
   zeichneSumme();
@@ -73,32 +142,76 @@ function zeichneShop() {
 function zeichneSumme() {
   const s = summe(), n = Object.values(korb).reduce((a, b) => a + b, 0);
   $("tot").textContent = $("tot2").textContent = eur(s);
+  $("bar").classList.toggle("leer", !n);
   const zuWenig = s < CONFIG.MIN_CENT, zuViel = s > CONFIG.MAX_CENT;
-  $("hint").textContent = zuViel ? `Höchstens ${eur(CONFIG.MAX_CENT)} pro Bestellung`
+  $("hint").textContent = pause ? "Bestellen geht gerade nicht" : zuViel ? `Höchstens ${eur(CONFIG.MAX_CENT)} pro Bestellung`
     : zuWenig ? `Mindestbestellwert ${eur(CONFIG.MIN_CENT)}` : `${n} Artikel · bezahlt wird bei der Abholung`;
-  $("zurKasse").disabled = zuWenig || zuViel || !fenster.zeiten.length;
+  $("zurKasse").disabled = !!gesperrt || !!pause || zuWenig || zuViel || !fenster.zeiten.length;
 }
 $("v-shop").addEventListener("click", async e => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.k) { kategorie = t.dataset.k; zeichneShop(); $("chips").querySelector("[aria-pressed=true]").focus(); }
   if (t.dataset.d) {
-    const id = t.closest("[data-p]").dataset.p, n = Math.min(50, Math.max(0, (korb[id] || 0) + +t.dataset.d));
+    const id = t.closest("[data-p]").dataset.p, p = produkte.find(x => x.id === id), max = hoechstens(p);
+    const n = Math.min(max, Math.max(0, (korb[id] || 0) + +t.dataset.d));
     n ? korb[id] = n : delete korb[id];
     bestellId = null;
-    document.querySelectorAll(`[data-p="${CSS.escape(id)}"]`).forEach(k => {
-      k.classList.toggle("in", n > 0); k.querySelector(".qty b").textContent = n; k.querySelector('[data-d="-1"]').disabled = !n;
+    // Alle Karten, denn eine Tüte kann einem anderen Artikel das letzte Stück wegnehmen
+    document.querySelectorAll("[data-p]").forEach(k => {
+      const q = produkte.find(x => x.id === k.dataset.p), m = korb[q.id] || 0;
+      k.classList.toggle("in", m > 0); k.querySelector(".qty b").textContent = m; k.querySelector('[data-d="-1"]').disabled = !m; k.querySelector('[data-d="1"]').disabled = m >= hoechstens(q);
     });
-    if (!n) t.parentElement.querySelector('[data-d="1"]').focus();
+    if (t.disabled) t.parentElement.querySelector(n ? '[data-d="-1"]' : '[data-d="1"]').focus();
     zeichneSumme();
   }
+  if (t.id === "wieder") nochmal(t);
+  if (t.dataset.w) mitKnopf(t, async () => { await ruf("stimme", { p_id: t.dataset.w, p_an: t.getAttribute("aria-pressed") !== "true" }); await ladeWuensche(); $("wuensche").querySelector(`[data-w="${t.dataset.w}"]`)?.focus(); });
   if (t.dataset.storno && await frage("Diese Bestellung wirklich stornieren?", "Stornieren"))
     if (await mitKnopf(t, async () => { await ruf("stornieren", { p_id: t.dataset.storno }); await ladeMeine(); })) meldung("Bestellung storniert.");
 });
 document.addEventListener("error", e => { if (e.target.matches?.(".img img")) e.target.outerHTML = BILD_FEHLT; }, true);
 
+/* Legt die letzte Bestellung in den Warenkorb und geht zur Kasse, bestellt wird erst dort */
+async function nochmal(knopf) {
+  if (Object.keys(korb).length && !await frage("Deinen Warenkorb durch die letzte Bestellung ersetzen?", "Ersetzen")) return;
+  await mitKnopf(knopf, async () => {
+    korb = {}; bestellId = null; await laden();
+    for (const x of letzteBest.positionen) korb[x.id] = x.menge;
+    const fehlt = kuerzen(); zeichneShop();
+    if (fehlt) return meldung(imKorb().length ? "Nicht alles ist noch da. Der Rest liegt im Warenkorb." : "Davon ist gerade leider nichts da.");
+    if ($("zurKasse").disabled) return meldung($("hint").textContent);
+    $("e-best").textContent = ""; zeichneKasse(); zeige("v-co");
+  });
+}
+
+/* ---------- Allergenfilter ---------- */
+$("filterE").innerHTML = [["vegan", "Nur vegan"], ["halal", "Nur halal"]].map(([k, t]) => `<label><input type="checkbox" data-e="${k}"> ${t}</label>`).join("");
+$("filterA").innerHTML = ALLERGENE.map(a => `<label><input type="checkbox" value="${a}"> ${a}</label>`).join("");
+$("filter").addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.e) filter[t.dataset.e] = t.checked;
+  else t.checked ? filter.ohne.add(t.value) : filter.ohne.delete(t.value);
+  zeichneShop();
+});
+
+/* ---------- Wünsche ---------- */
+async function ladeWuensche() {
+  const liste = await ruf("wuensche");
+  $("wuensche").innerHTML = liste.map(w => `<div class="best"><div><b>${esc(w.text)}</b>${w.frei ? "" : '<br><span class="klein-text">Wartet auf das Team, nur du siehst das.</span>'}</div>
+    ${w.frei ? `<button class="chip" data-w="${w.id}" aria-pressed="${w.meine}" aria-label="${esc(w.text)}: ${w.meine ? "Stimme zurücknehmen" : "dafür stimmen"}, ${w.stimmen} Stimmen">${w.meine ? "✓ " : ""}Will ich auch · ${w.stimmen}</button>` : ""}</div>`).join("")
+    || '<p class="klein-text">Noch keine Vorschläge. Mach den ersten!</p>';
+}
+$("f-wunsch").addEventListener("submit", async e => {
+  e.preventDefault();
+  const p_text = $("wu").value.trim();
+  $("e-wunsch").textContent = p_text.length < 2 ? "Schreib kurz auf, was du dir wünschst." : "";
+  if (p_text.length < 2) return;
+  if (await mitKnopf(e.submitter, async () => { await ruf("wunsch", { p_text }); await ladeWuensche(); })) { $("wu").value = ""; meldung("Danke! Das Team schaut sich deinen Vorschlag an."); }
+});
+
 /* ---------- Kasse ---------- */
 function zeichneKasse() {
-  $("sum").innerHTML = imKorb().map(p => `<div class="row"><span><b>${korb[p.id]}×</b> ${esc(p.name)}</span><span>${eur(korb[p.id] * p.cent)}</span></div>`).join("");
+  $("sum").innerHTML = imKorb().map(p => `<div class="row"><span><b>${korb[p.id]}×</b> ${esc(p.name)}${p.teile ? `<br><small class="klein-text">${p.teile.map(t => esc(t.name)).join(", ")}</small>` : ""}</span><span>${eur(korb[p.id] * p.cent)}</span></div>`).join("");
   $("zeiten").innerHTML = Object.entries(gruppiere(fenster.zeiten, z => z.datum)).map(([d, zs]) => `<div class="tag" role="group" aria-label="${esc(tagName(d))}"><h3>${esc(tagName(d))}</h3><div class="zeiten">${zs.map(z => {
     const w = `${z.datum}|${z.pause}`;
     return `<label class="zeit"><input type="radio" name="zeit" value="${w}" ${w === zeit ? "checked" : ""}><span>${z.pause}. Pause<small>${z.von}–${z.bis}</small></span></label>`;
@@ -107,12 +220,16 @@ function zeichneKasse() {
 $("zurKasse").onclick = e => mitKnopf(e.currentTarget, async () => {
   await laden(); $("e-best").textContent = ""; if (!imKorb().length) return; zeichneKasse(); zeige("v-co");
 }).then(zeichneSumme);
+$("g-an").onchange = e => { $("geschenk").classList.toggle("hidden", !e.target.checked); if (e.target.checked) $("g-fuer").focus(); };
+["g-an", "g-fuer", "g-text"].forEach(id => $(id).addEventListener("change", () => { bestellId = null; }));
 $("zurueck").onclick = () => zeige("v-shop");
 $("zeiten").addEventListener("change", e => { zeit = e.target.value; bestellId = null; $("e-best").textContent = ""; });
 
 $("f-best").addEventListener("submit", async e => {
   e.preventDefault();
   const err = $("e-best"), go = $("go");
+  const p_geschenk = $("g-an").checked ? { fuer: $("g-fuer").value.trim(), nachricht: $("g-text").value.trim() } : null;
+  if (p_geschenk && !p_geschenk.fuer) return err.textContent = "Bitte schreib auf, für wen das Geschenk ist.";
   if (!zeit) return err.textContent = "Bitte wähle eine Pause für die Abholung.";
   const [datum, pause] = zeit.split("|");
   err.textContent = ""; go.disabled = true; go.textContent = "Wird übermittelt …";
@@ -120,10 +237,11 @@ $("f-best").addEventListener("submit", async e => {
     bestellId ??= crypto.randomUUID();
     letzte = await ruf("bestellen", {
       p_id: bestellId, p_positionen: imKorb().map(p => ({ id: p.id, menge: korb[p.id] })),
-      p_datum: datum, p_pause: +pause, p_summe: summe(),
+      p_datum: datum, p_pause: +pause, p_summe: summe(), p_geschenk,
     });
     benachrichtigen(letzte);
     korb = {}; zeit = ""; bestellId = null;
+    $("g-an").checked = false; $("g-fuer").value = $("g-text").value = ""; $("geschenk").classList.add("hidden");
     ticket(letzte); zeige("v-done");
   } catch (x) {
     if (x.code === "P0401") { sitzung.setzen(null); kopf(); zeige("v-login"); $("e-login").textContent = x.message; }
@@ -145,9 +263,11 @@ function benachrichtigen(b) {
 }
 
 function ticket(b) {
+  const drin = b.positionen.flatMap(x => x.inhalt ?? [x]).map(x => produkte.find(p => p.id === x.id));
+  $("fertig").innerHTML = `${tuete3d(drin, `<b>${esc(b.code)}</b>`)}<h2>Bestellt! Das ist dein Abholcode.</h2>`;
   $("ticket").innerHTML = `<h3>RC SNACKBAR eSG</h3><div style="text-align:center;font-size:.8rem">Bestellbestätigung</div><hr>
     <div style="text-align:center;font-size:.8rem">Dein Abholcode</div><div class="code">${esc(b.code)}</div><hr>
-    <div style="font-size:.85rem;line-height:1.5">${esc(b.name)} (${esc(b.klasse)})<br>Abholung im Bistro:<br><b>${esc(tagName(b.datum))}<br>${b.pause}. Pause, ${PAUSEN[b.pause].von} Uhr</b></div><hr>
+    <div style="font-size:.85rem;line-height:1.5">${esc(b.name)} (${esc(b.klasse)})<br>Abholung im Bistro:<br><b>${esc(tagName(b.datum))}<br>${b.pause}. Pause, ${PAUSEN[b.pause].von} Uhr</b>${b.geschenk ? `<br>Geschenk für: <b>${esc(b.geschenk.fuer)}</b>` : ""}</div><hr>
     ${b.positionen.map(p => `<div class="row" style="font-size:.85rem"><span>${p.menge}x ${esc(p.name)}</span><span style="white-space:nowrap">${eur(p.menge * p.cent)}</span></div>`).join("")}<hr>
     <div class="row"><b>GESAMT</b><b>${eur(b.summe_cent)}</b></div><hr>
     <div style="font-size:.75rem;text-align:center">Bezahlung bei Abholung.<br>Nenn beim Abholen deinen Code.<br>Danke für deine Bestellung!</div>`;
@@ -173,6 +293,15 @@ $("logout").onclick = async () => {
   // Bestellungen hängen an dieser Anmeldung, nach dem Abmelden sind sie hier nicht mehr abrufbar
   if (!$("meine").children.length || await frage("Abmelden? Deine Bestellungen bleiben gültig, du siehst sie hier aber nicht mehr. Merk dir den Abholcode.", "Abmelden")) abmelden();
 };
+/* ---------- Als App auf den Startbildschirm ---------- */
+let installieren = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installieren = e; });
+if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) $("appAuf").classList.add("hidden");
+$("appAuf").onclick = async () => {
+  if (!installieren) return $("app").showModal();
+  installieren.prompt(); await installieren.userChoice; installieren = null;
+};
+$("appZu").onclick = () => $("app").close();
 $("agbAuf").onclick = () => $("agb").showModal();
 $("agbZu").onclick = () => $("agb").close();
 

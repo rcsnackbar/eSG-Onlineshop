@@ -7,6 +7,9 @@
 <meta name="theme-color" content="#1B2B4C">
 <title>RC Snackbar eSG – Schulshop</title>
 <link rel="icon" href="bilder/esg_logo.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="bilder/app-180.png">
+<meta name="apple-mobile-web-app-title" content="Snackbar">
 <link rel="stylesheet" href="css/shop.css">
 <script type="module" src="js/shop.js"></script>
 </head>
@@ -35,12 +38,28 @@
     <div class="hero"><div><h3>Vorbestellen, abholen, fertig.</h3>
       <p>Wähle deine Snacks, such dir eine Pause aus und hol alles im Bistro ab. Bezahlt wird bei der Abholung.</p>
       <p class="schluss" id="schluss"></p></div>
-      <img src="bilder/poster_aktion.webp" alt="Aktion: Bananenchips für 1,50 €"></div>
+      <div id="heldTuete"></div></div>
+    <div class="card geschlossen hidden" id="pause" role="status"></div>
+    <div class="hinweis hidden" id="gesperrt" role="status"></div>
     <div class="hinweis hidden" id="frei"></div>
+    <div class="card tipp hidden" id="tipp"></div>
     <div class="card hidden" id="meineBox"><h2>Meine Bestellungen</h2><div id="meine"></div></div>
-    <div class="card" id="aktBox"><h2>Aktionen</h2><div class="grid" id="aktGrid"></div></div>
-    <div class="card"><h2>Sortiment</h2><div class="chips" id="chips" role="group" aria-label="Kategorie"></div><div class="grid" id="grid"></div></div>
-    <div class="bar"><div aria-live="polite"><b id="tot"></b><small id="hint"></small></div>
+    <div class="card letzte hidden" id="letzte"></div>
+    <section class="abt" id="tuetenBox"><h2>Snack-Tüten</h2><p class="klein-text" style="margin:-8px 0 14px">Fertig gepackt und günstiger, als wenn du alles einzeln nimmst.</p><div class="grid drei" id="tueten"></div></section>
+    <section class="abt" id="aktBox"><h2>Aktionen</h2><div class="grid" id="aktGrid"></div></section>
+    <section class="abt"><h2>Sortiment</h2><div class="chips" id="chips" role="group" aria-label="Kategorie"></div>
+      <details id="filter"><summary>Allergene und Ernährung<span id="filterN"></span></summary>
+        <div class="wahl" id="filterE" role="group" aria-label="Ernährung"></div>
+        <p class="klein-text">Zeig mir nur Artikel <b>ohne</b> und ohne Spuren von:</p>
+        <div class="wahl" id="filterA" role="group" aria-label="Ohne diese Allergene"></div></details>
+      <p class="hinweis hidden" id="filterInfo" role="status"></p><div class="grid" id="grid"></div>
+      <p class="klein-text" style="margin-top:16px">Die Angaben zu Allergenen, vegan und halal schreibt das Team von der Packung ab. Rezepturen können sich ändern: Wenn du eine Allergie hast, lies vor dem Essen immer die Packung.</p></section>
+    <div class="card"><h2>Was fehlt im Sortiment?</h2>
+      <p class="klein-text" style="margin-bottom:14px">Stimm ab oder schlag etwas vor. Das Team schaut sich neue Vorschläge erst an, bevor alle sie sehen.</p>
+      <div id="wuensche"></div>
+      <form id="f-wunsch" class="zeile" novalidate><input id="wu" maxlength="60" aria-label="Dein Vorschlag" placeholder="z. B. Salzstangen"><button class="btn">Vorschlagen</button></form>
+      <p class="fehler" id="e-wunsch" role="alert"></p></div>
+    <div class="bar leer" id="bar"><div aria-live="polite"><b id="tot"></b><small id="hint"></small></div>
       <button class="btn" id="zurKasse">Zur Kasse</button></div>
   </section>
 
@@ -51,6 +70,10 @@
     <div class="card"><h2>Abholung im Bistro</h2>
       <form id="f-best" novalidate>
         <div id="zeiten"></div>
+        <div class="wahl"><label><input type="checkbox" id="g-an"> 🎁 Das ist ein Geschenk</label></div>
+        <div class="hidden" id="geschenk"><label for="g-fuer">Für wen? (Name und Klasse)</label><input id="g-fuer" maxlength="60" autocomplete="off" placeholder="z. B. Lea, 9a">
+          <label for="g-text">Nachricht auf der Tüte (optional)</label><input id="g-text" maxlength="120" autocomplete="off" placeholder="z. B. Alles Gute zum Geburtstag!">
+          <p class="klein-text" style="margin-bottom:16px">Das Team schreibt Name und Nachricht auf die Tüte. Du holst sie ab, bezahlst und verschenkst sie selbst.</p></div>
         <button class="btn voll" id="go">Verbindlich bestellen</button>
         <p class="fehler" id="e-best" role="alert"></p>
         <p class="klein-text" id="schluss2"></p>
@@ -58,6 +81,7 @@
   </section>
 
   <section id="v-done" class="hidden">
+    <div id="fertig"></div>
     <div class="ticket" id="ticket"></div>
     <div class="akt" style="justify-content:center;margin-top:28px">
       <button class="btn" id="pdf">Bestellbestätigung (PDF)</button>
@@ -65,8 +89,15 @@
   </section>
 </main>
 
-<footer><span>© 2026 RC Snackbar eSG – Raiffeisen-Campus Dernbach</span><span class="akt" style="gap:16px"><a class="link" href="team.html">Teambereich</a><button class="link" id="agbAuf">AGB, Datenschutz &amp; Rechtliches</button></span></footer>
+<footer><span>© 2026 RC Snackbar eSG – Raiffeisen-Campus Dernbach</span><span class="akt" style="gap:16px"><a class="link" href="team.html">Teambereich</a><button class="link" id="appAuf">Als App speichern</button><button class="link" id="agbAuf">AGB, Datenschutz &amp; Rechtliches</button></span></footer>
 <div class="toast" id="toast" role="status"></div>
+
+<dialog id="app" aria-labelledby="appT">
+  <h2 id="appT">Shop als App speichern</h2>
+  <h3>iPhone und iPad</h3><p>Öffne den Shop in Safari, tippe auf Teilen (Quadrat mit Pfeil) und dann auf „Zum Home-Bildschirm“.</p>
+  <h3>Android</h3><p>Öffne den Shop in Chrome, tippe oben rechts auf die drei Punkte und dann auf „Zum Startbildschirm hinzufügen“ oder „App installieren“.</p>
+  <button class="btn voll" style="margin-top:18px" id="appZu">Schließen</button>
+</dialog>
 
 <dialog id="agb" aria-labelledby="agbT">
   <h2 id="agbT">AGB &amp; Rechtliche Hinweise</h2>
@@ -75,7 +106,9 @@
   <h3>§ 2 Namensangabe</h3><p>Bestelle nur unter deinem eigenen Vor- und Nachnamen. Falsche Namen gelten als Täuschungsversuch.</p>
   <h3>§ 3 Täuschungsversuche</h3><p>Fremde Namen, gefälschte Bestätigungen und versuchter Betrug werden der Schulleitung gemeldet und führen zum dauerhaften Ausschluss.</p>
   <h3>§ 4 Vorzeigepflicht</h3><p>Das Team kann bei Abholung den Abholcode, die Bestellbestätigung (PDF) oder den Schülerausweis verlangen.</p>
-  <h3>Datenschutz</h3><p>Gespeichert werden Name, Klasse und deine Bestellungen. Das braucht das Team, um deine Bestellung zu packen und auszugeben. Sehen können sie nur du auf diesem Gerät und das Team. Bestellungen werden nach 90 Tagen gelöscht. Damit du angemeldet bleibst, merkt sich dein Browser deine Anmeldung.</p>
+  <h3>§ 5 Nicht abgeholt</h3><p>Wer innerhalb von 60 Tagen zwei Bestellungen nicht abholt, kann 14 Tage lang nichts bestellen. Das Team kann die Sperre aufheben, zum Beispiel wenn du krank warst.</p>
+  <h3>Allergene</h3><p>Das Team trägt Allergene von der Packung ein. Steht bei einem Artikel „noch nicht geprüft“, wissen wir nicht, was er enthält. Verbindlich ist immer die Packung.</p>
+  <h3>Datenschutz</h3><p>Gespeichert werden Name, Klasse und deine Bestellungen, bei Geschenken auch, für wen sie sind und deine Nachricht. Das braucht das Team, um deine Bestellung zu packen und auszugeben. Sehen können sie nur du auf diesem Gerät und das Team. Nach 90 Tagen werden alle Namen und Nachrichten aus der Bestellung gelöscht. Für die Auswertung bleiben nur Artikel, Termin und Preis. Bei Wünschen und Stimmen wird statt deines Namens nur ein Prüfwert gespeichert, damit niemand doppelt abstimmt. Damit du angemeldet bleibst, merkt sich dein Browser deine Anmeldung.</p>
   <button class="btn voll" style="margin-top:18px" id="agbZu">Schließen</button>
 </dialog>
 </body>

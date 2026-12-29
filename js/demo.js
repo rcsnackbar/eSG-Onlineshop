@@ -1,11 +1,11 @@
 /* Testbetrieb: dieselben Funktionen wie in der Datenbank, aber nur im Browser gespeichert.
    Nicht für echte Bestellungen. Codes stehen hier im Klartext, es sind nur Testkonten. */
 import { CONFIG } from "./config.js";
-import { SORTIMENT } from "./sortiment.js";
+import { ALLERGENE, SORTIMENT, stuecke } from "./sortiment.js";
 import { abholfenster, faelltAus, festeSchliessungen, jetztLokal, plusTage } from "./kalender.js";
 import { Fehler } from "./daten.js";
 
-const ORT = "rc-snackbar-testdaten-v2";
+const ORT = "rc-snackbar-testdaten-v3";
 const norm = s => String(s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const zufall = (zeichen, n) => Array.from(crypto.getRandomValues(new Uint32Array(n)), x => zeichen[x % zeichen.length]).join("");
 const nr = () => crypto.randomUUID();
@@ -17,6 +17,9 @@ const leer = () => ({
     .map(([name, code, rolle]) => ({ id: nr(), name, code, rolle })),
   sitzungen: {},   // Token → {person} für das Team, {name, klasse} für Schüler
   bestellungen: [],
+  // Nur ein Beispiel, damit man im Testbetrieb sieht, wie es aussieht
+  tipp: { produkt: "skittles-sour", cent: 80, text: "Beispiel: diese Woche 20 Cent günstiger.", bis: plusTage(jetztLokal().slice(0, 10), 14) },
+  wuensche: [],    // {id, text, frei, von, stimmen: [wer]}
 });
 let speicher = null;
 function laden() {
@@ -46,14 +49,38 @@ const aussen = (d, { token, ...b }) => ({
   stornierbar: b.status === "neu" && jetztLokal() < b.schluss,
   entfaellt: ["neu", "gepackt"].includes(b.status) && !!faelltAus(b.datum, b.pause, d.schliessungen),
 });
+const heute = () => jetztLokal().slice(0, 10);
+const tipp = d => d.tipp && d.tipp.bis >= heute() ? d.tipp : null;
+const preis = (d, p) => Math.min(p.cent, p.aktion && p.aktion_cent || p.cent, tipp(d)?.produkt === p.id && tipp(d).cent || p.cent);
+const pausiert = d => d.pause && (!d.pause.bis || d.pause.bis >= heute()) ? d.pause : null;
+/* Vergleichspreis: normaler Preis, bei Tüten die Summe der einzelnen Artikel */
+const statt = (d, p) => p.inhalt ? p.inhalt.reduce((s, id) => s + preis(d, d.produkte.find(x => x.id === id)), 0) : p.cent;
+const wer = s => `${norm(s.name)}|${norm(s.klasse)}`;
+function nichtAbgeholt(d) {
+  const g = {}, { ab, zeitraum, tage } = CONFIG.SPERRE;
+  for (const b of d.bestellungen)
+    if (b.status === "nicht_abgeholt" && !b.erlassen && b.datum >= plusTage(heute(), -zeitraum) && !faelltAus(b.datum, b.pause, d.schliessungen)) (g[wer(b)] ??= []).push(b);
+  return Object.values(g).map(l => {
+    const bis = plusTage(l.map(b => b.datum).sort().at(-1), tage);
+    return { name: l[0].name, klasse: l[0].klasse, anzahl: l.length, bis: l.length >= ab && bis >= heute() ? bis : null };
+  }).sort((a, b) => (b.bis ?? "").localeCompare(a.bis ?? "") || b.anzahl - a.anzahl);
+}
+const gesperrtBis = (d, s) => nichtAbgeholt(d).find(x => wer(x) === wer(s))?.bis ?? null;
+function wunschText(d, text, id = null) {
+  const t = String(text ?? "").trim().replace(/\s+/g, " ");
+  if (t.length < 2 || t.length > 60) throw new Fehler("Bitte schreib in höchstens 60 Zeichen, was du dir wünschst.", "P0001");
+  if (d.wuensche.some(w => norm(w.text) === norm(t) && w.id !== id)) throw new Fehler("Diesen Wunsch gibt es schon.", "P0001");
+  return t;
+}
+const nachStimmen = (a, b) => b.stimmen - a.stimmen || a.text.localeCompare(b.text, "de");
 const abmelden = (d, id) => { for (const t in d.sitzungen) if (d.sitzungen[t].person === id) delete d.sitzungen[t]; };
 
 const FUNKTIONEN = {
   start(d) {
-    const heute = jetztLokal().slice(0, 10);
+    const tag = heute();
     return {
-      produkte: d.produkte, fenster: abholfenster(jetztLokal(), d.schliessungen),
-      schliessungen: d.schliessungen.filter(s => s.bis >= heute && s.von <= plusTage(heute, 366)).sort((a, b) => a.von.localeCompare(b.von)),
+      produkte: d.produkte.map(p => ({ ...p, cent: preis(d, p), normal: statt(d, p), basis: p.cent })), pause: pausiert(d), tipp: tipp(d), fenster: abholfenster(jetztLokal(), d.schliessungen),
+      schliessungen: d.schliessungen.filter(s => s.bis >= tag && s.von <= plusTage(tag, 366)).sort((a, b) => a.von.localeCompare(b.von)),
     };
   },
   anmelden(d, a) {
@@ -75,11 +102,20 @@ const FUNKTIONEN = {
   bestellen(d, a) {
     const p = gast(d, a.p_token), da = d.bestellungen.find(b => b.id === a.p_id);
     if (da) return aussen(d, da);
+    if (pausiert(d)) throw new Fehler("Die eSG hat gerade geschlossen. Zurzeit kannst du nichts bestellen.", "P0001");
+    const sperre = gesperrtBis(d, p);
+    if (sperre) throw new Fehler(`Du hast mehrere Bestellungen nicht abgeholt und kannst bis zum ${sperre.slice(8)}.${sperre.slice(5, 7)}. nichts bestellen. Sprich das Team an, wenn das nicht stimmt.`, "P0001");
     const positionen = a.p_positionen.map(x => {
-      const pr = d.produkte.find(y => y.id === x.id && y.verfuegbar);
-      if (!pr) throw new Fehler("Ein Artikel ist gerade nicht mehr verfügbar. Bitte prüfe deinen Warenkorb.", "P0001");
-      return { id: pr.id, name: pr.name, menge: x.menge, cent: pr.cent };
+      const pr = d.produkte.find(y => y.id === x.id && y.verfuegbar), teile = pr?.inhalt?.map(id => d.produkte.find(y => y.id === id));
+      if (!pr || teile?.some(t => !t.verfuegbar)) throw new Fehler("Ein Artikel ist gerade nicht mehr verfügbar. Bitte prüfe deinen Warenkorb.", "P0001");
+      return { id: pr.id, name: pr.name, menge: x.menge, cent: preis(d, pr), ...(teile && { inhalt: teile.map(t => ({ id: t.id, name: t.name })) }) };
     });
+    const brauche = {};
+    for (const x of stuecke(positionen)) brauche[x.id] = (brauche[x.id] || 0) + x.menge;
+    for (const id in brauche) {
+      const pr = d.produkte.find(y => y.id === id), rest = pr.bestand == null ? Infinity : pr.bestand;
+      if (rest < brauche[id]) throw new Fehler(`${rest ? `Von ${pr.name} ist nur noch ${rest} da.` : `${pr.name} ist gerade ausverkauft.`} Dein Warenkorb wurde angepasst, bitte prüfe ihn.`, "P0001");
+    }
     const summe_cent = positionen.reduce((s, x) => s + x.menge * x.cent, 0);
     if (summe_cent !== a.p_summe) throw new Fehler("Ein Preis hat sich geändert. Bitte prüfe deinen Warenkorb.", "P0001");
     if (summe_cent < CONFIG.MIN_CENT) throw new Fehler("Der Mindestbestellwert ist nicht erreicht.", "P0001");
@@ -89,14 +125,29 @@ const FUNKTIONEN = {
     if (!f.zeiten.some(z => z.datum === a.p_datum && z.pause === a.p_pause)) throw new Fehler("Diese Abholzeit ist nicht mehr wählbar. Bitte such dir eine neue aus.", "P0409");
     const b = {
       id: a.p_id, code: zufall("ACDEFHJKMNPRTUVWXY34679", 4), token: a.p_token, name: p.name, klasse: p.klasse,
-      datum: a.p_datum, pause: a.p_pause, schluss: f.schluss, positionen, summe_cent, status: "neu", erstellt: new Date().toISOString(),
+      datum: a.p_datum, pause: a.p_pause, schluss: f.schluss, positionen, summe_cent, geschenk: a.p_geschenk, status: "neu", erstellt: new Date().toISOString(),
     };
     d.bestellungen.push(b);
     return aussen(d, b);
   },
   meine(d, a) {
-    gast(d, a.p_token);
-    return d.bestellungen.filter(b => b.token === a.p_token).reverse().slice(0, 10).map(b => aussen(d, b));
+    const s = gast(d, a.p_token);
+    return { gesperrt_bis: gesperrtBis(d, s), bestellungen: d.bestellungen.filter(b => b.token === a.p_token).reverse().slice(0, 10).map(b => aussen(d, b)) };
+  },
+  wuensche(d, a) {
+    const ich = wer(gast(d, a.p_token));
+    return d.wuensche.filter(w => w.frei || w.von === ich)
+      .map(w => ({ id: w.id, text: w.text, frei: w.frei, stimmen: w.stimmen.length, meine: w.stimmen.includes(ich) }))
+      .sort((x, y) => y.frei - x.frei || nachStimmen(x, y));
+  },
+  wunsch(d, a) {
+    const ich = wer(gast(d, a.p_token)), text = wunschText(d, a.p_text);
+    if (d.wuensche.filter(w => w.von === ich && !w.frei).length >= 3) throw new Fehler("Du hast schon 3 Wünsche eingereicht. Warte, bis das Team sie angesehen hat.", "P0001");
+    d.wuensche.push({ id: nr(), text, frei: false, von: ich, stimmen: [ich] });
+  },
+  stimme(d, a) {
+    const ich = wer(gast(d, a.p_token)), w = d.wuensche.find(x => x.id === a.p_id && x.frei);
+    if (w) w.stimmen = [...w.stimmen.filter(x => x !== ich), ...(a.p_an ? [ich] : [])];
   },
   stornieren(d, a) {
     gast(d, a.p_token);
@@ -116,13 +167,56 @@ const FUNKTIONEN = {
     if (!b || b.status === "storniert") throw new Fehler("Diese Bestellung wurde storniert.", "P0001");
     b.status = a.p_status;
   },
+  pause(d, a) { person(d, a.p_token, TEAM); d.pause = a.p_an ? { text: a.p_text.trim(), bis: a.p_bis } : null; },
+  bestand(d, a) {
+    person(d, a.p_token, TEAM);
+    for (const x of a.p_werte) { const p = d.produkte.find(y => y.id === x.id); if (p) p.bestand = x.bestand; }
+  },
+  angaben(d, a) {
+    person(d, a.p_token, TEAM);
+    const n = a.p_angaben;
+    if (n && ![...n.allergene, ...n.spuren].every(x => ALLERGENE.includes(x))) throw new Fehler("Ungültige Angaben.", "P0001");
+    d.produkte.find(p => p.id === a.p_id).angaben = n && { ...n, am: heute() };
+  },
+  nicht_abgeholt(d, a) { person(d, a.p_token, TEAM); return nichtAbgeholt(d); },
+  erlassen(d, a) {
+    person(d, a.p_token, TEAM);
+    for (const b of d.bestellungen) if (b.status === "nicht_abgeholt" && wer(b) === wer({ name: a.p_name, klasse: a.p_klasse })) b.erlassen = true;
+  },
+  team_wuensche(d, a) {
+    person(d, a.p_token, TEAM);
+    return d.wuensche.map(w => ({ id: w.id, text: w.text, frei: w.frei, stimmen: w.stimmen.length })).sort((x, y) => x.frei - y.frei || nachStimmen(x, y));
+  },
+  wunsch_frei(d, a) {
+    person(d, a.p_token, TEAM);
+    const text = wunschText(d, a.p_text, a.p_id), w = d.wuensche.find(x => x.id === a.p_id);
+    if (w) Object.assign(w, { text, frei: true });
+    else if (!a.p_id) d.wuensche.push({ id: nr(), text, frei: true, von: null, stimmen: [] });
+  },
+  wunsch_loeschen(d, a) { person(d, a.p_token, TEAM); d.wuensche = d.wuensche.filter(w => w.id !== a.p_id); },
+  tipp(d, a) {
+    person(d, a.p_token, TEAM);
+    if (a.p_cent && a.p_cent >= d.produkte.find(p => p.id === a.p_produkt).cent) throw new Fehler("Der Angebotspreis muss unter dem normalen Preis liegen.", "P0001");
+    d.tipp = a.p_produkt ? { produkt: a.p_produkt, cent: a.p_cent, text: a.p_text.trim(), bis: a.p_bis } : null;
+  },
+  auswertung(d, a) {
+    person(d, a.p_token, ADMIN);
+    return d.bestellungen.filter(b => ["abgeholt", "nicht_abgeholt"].includes(b.status) && b.datum >= a.p_von)
+      .map(({ datum, pause, status, positionen, summe_cent }) => ({ datum, pause, status, positionen, summe_cent }));
+  },
   verfuegbar(d, a) { person(d, a.p_token, TEAM); d.produkte.find(p => p.id === a.p_id).verfuegbar = a.p_verfuegbar; },
   produkt_speichern(d, a) {
-    person(d, a.p_token, ADMIN);
+    person(d, a.p_token, TEAM);
     const da = d.produkte.find(p => p.id === a.p_produkt.id);
-    da ? Object.assign(da, a.p_produkt) : d.produkte.push({ verfuegbar: true, ...a.p_produkt });
+    da ? Object.assign(da, a.p_produkt) : d.produkte.push({ verfuegbar: true, bestand: null, angaben: null, inhalt: null, ...a.p_produkt });
   },
-  produkt_loeschen(d, a) { person(d, a.p_token, ADMIN); d.produkte = d.produkte.filter(p => p.id !== a.p_id); },
+  produkt_loeschen(d, a) {
+    person(d, a.p_token, TEAM);
+    const t = d.produkte.find(p => p.inhalt?.includes(a.p_id));
+    if (t) throw new Fehler(`Der Artikel steckt in der Snack-Tüte „${t.name}“. Ändere oder lösche zuerst die Tüte.`, "P0001");
+    if (d.tipp?.produkt === a.p_id) d.tipp = null;
+    d.produkte = d.produkte.filter(p => p.id !== a.p_id);
+  },
   personen(d, a) {
     const ich = person(d, a.p_token, ADMIN);
     return d.personen.map(({ id, name, rolle }) => ({ id, name, rolle, ich: id === ich.id }))

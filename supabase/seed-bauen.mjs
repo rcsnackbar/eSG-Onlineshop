@@ -7,6 +7,6 @@ writeFileSync(new URL("./seed.sql", import.meta.url), `-- Automatisch erzeugt mi
 insert into shop.schliessungen (von, bis, name, art) values
 ${festeSchliessungen().map(s => `  (${q(s.von)}, ${q(s.bis)}, ${q(s.name)}, ${q(s.art)})`).join(",\n")};
 
-insert into shop.produkte (id, name, cent, kategorie, bild, aktion, sort) values
-${SORTIMENT.map((p, i) => `  (${q(p.id)}, ${q(p.name)}, ${p.cent}, ${q(p.kategorie)}, ${q(p.bild)}, ${p.aktion}, ${(i + 1) * 10})`).join(",\n")};
+insert into shop.produkte (id, name, cent, kategorie, bild, aktion, inhalt, sort) values
+${SORTIMENT.map((p, i) => `  (${q(p.id)}, ${q(p.name)}, ${p.cent}, ${q(p.kategorie)}, ${q(p.bild)}, ${p.aktion}, ${p.inhalt ? q(`{${p.inhalt}}`) : "null"}, ${(i + 1) * 10})`).join(",\n")};
 `);

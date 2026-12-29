@@ -43,7 +43,7 @@ test("Datenbank", { skip }, async t => {
 
   const start = ruf("start"), z = start.fenster.zeiten[0], pos = [{ id: "mm-peanut", menge: 2 }];
   await t.test("Startdaten", () => {
-    assert.equal(start.produkte.length, 37);
+    assert.equal(start.produkte.length, 40);
     assert.equal(start.fenster.schluss, abholfenster(jetztLokal(), festeSchliessungen()).schluss);
   });
   await t.test("Tabellen und interne Funktionen sind von außen gesperrt", () => {
@@ -54,10 +54,10 @@ test("Datenbank", { skip }, async t => {
     const n = uuid(), b = ruf("bestellen", sMia, n, pos, z.datum, z.pause, 300);
     assert.equal(b.summe_cent, 300); assert.match(b.code, /^[A-Z0-9]{4}$/); assert.equal(b.stornierbar, true);
     assert.equal(ruf("bestellen", sMia, n, pos, z.datum, z.pause, 300).code, b.code);
-    assert.equal(ruf("meine", sMia).length, 1);
+    assert.equal(ruf("meine", sMia).bestellungen.length, 1);
     // Gleicher Name auf anderem Gerät: sieht nichts und kann nichts stornieren
     const fremd = ruf("anmelden", "Mia Muster", "8b").token;
-    assert.equal(ruf("meine", fremd).length, 0);
+    assert.equal(ruf("meine", fremd).bestellungen.length, 0);
     scheitert(() => ruf("stornieren", fremd, n), /nicht mehr/);
     scheitert(() => ruf("bestellen", fremd, n, pos, z.datum, z.pause, 300), /Ungültige/);
     scheitert(() => ruf("bestellen", sTim, uuid(), pos, z.datum, z.pause, 300), /neu an/);
@@ -86,6 +86,115 @@ test("Datenbank", { skip }, async t => {
     ruf("status", sTim, b.id, "neu"); ruf("stornieren", sMia, b.id);
     assert.equal(ruf("team", sTim).length, 0);
     scheitert(() => ruf("status", sTim, b.id, "gepackt"), /storniert/);
+  });
+  const artikel = n => ruf("start").produkte.find(p => p.id === n);
+  const kaufe = (s, id, menge, summe) => ruf("bestellen", s, uuid(), [{ id, menge }], z.datum, z.pause, summe);
+  await t.test("Snack-Tüte: Preisvorteil, Inhalt, Bestand der einzelnen Artikel", () => {
+    ruf("schliessung_loeschen", admin, ruf("start").schliessungen.find(s => s.art === "eigen").id);
+    assert.deepEqual([artikel("tuete-klassenarbeit").cent, artikel("tuete-klassenarbeit").normal], [300, 320]);
+    ruf("bestand", sTim, [{ id: "dextro-cola", bestand: 3 }]);
+    const b = kaufe(sMia, "tuete-klassenarbeit", 2, 600);
+    assert.deepEqual(b.positionen[0].inhalt.map(x => x.id), ["dextro-cola", "studentenfutter", "corny-schoko-banane"]);
+    // Der Bestand ändert sich nur von Hand. Tüte und einzelner Artikel zählen zusammen (3 + 1 von 3).
+    assert.equal(artikel("dextro-cola").bestand, 3);
+    scheitert(() => ruf("bestellen", sMia, uuid(), [{ id: "tuete-klassenarbeit", menge: 3 }, { id: "dextro-cola", menge: 1 }], z.datum, z.pause, 1050), /nur noch 3 da/);
+    ruf("status", sTim, b.id, "gepackt");
+    assert.equal(artikel("dextro-cola").bestand, 3);
+    ruf("status", sTim, b.id, "neu");
+    ruf("stornieren", sMia, b.id);
+    ruf("bestand", sTim, [{ id: "dextro-cola", bestand: 0 }]);
+    scheitert(() => kaufe(sMia, "tuete-klassenarbeit", 1, 300), /ausverkauft/);
+    ruf("bestand", sTim, [{ id: "dextro-cola", bestand: null }]);
+    ruf("verfuegbar", sTim, "dextro-cola", false);
+    scheitert(() => kaufe(sMia, "tuete-klassenarbeit", 1, 300), /nicht mehr verfügbar/);
+    ruf("verfuegbar", sTim, "dextro-cola", true);
+    scheitert(() => ruf("produkt_loeschen", admin, "dextro-cola"), /steckt in der Snack-Tüte/);
+    const neu = { id: "t-neu", name: "Test", cent: 100, kategorie: "Snack-Tüten", inhalt: ["tuete-riegel", "mm-peanut"] };
+    scheitert(() => ruf("produkt_speichern", admin, neu), /einzelne Artikel/);
+    ruf("produkt_speichern", admin, { ...neu, inhalt: ["pickup-milk", "mm-peanut"] }); assert.equal(artikel("t-neu").normal, 200);
+    ruf("produkt_loeschen", admin, "t-neu");
+  });
+  await t.test("Snack der Woche gilt als Preis und läuft ab", () => {
+    scheitert(() => ruf("tipp", sMia, "mm-peanut", 120, "", "2099-01-01"), /neu an/);
+    scheitert(() => ruf("tipp", admin, "mm-peanut", 150, "", "2099-01-01"), /unter dem normalen/);
+    ruf("tipp", admin, "mm-peanut", 120, " Neu! ", "2099-01-01");
+    assert.deepEqual([artikel("mm-peanut").cent, artikel("mm-peanut").basis, ruf("start").tipp.text], [120, 150, "Neu!"]);
+    scheitert(() => kaufe(sMia, "mm-peanut", 1, 150), /Preis/);
+    ruf("stornieren", sMia, kaufe(sMia, "mm-peanut", 1, 120).id);
+    ruf("tipp", admin, "mm-peanut", 120, "", "2020-01-01");
+    assert.equal(artikel("mm-peanut").cent, 150); assert.equal(ruf("start").tipp, null);
+    ruf("tipp", admin, null, null, "", null);
+  });
+  await t.test("Aktionspreis, Foto, Rechte fürs Team", () => {
+    const p = { id: "keks", name: "Keks", cent: 200, kategorie: "Süßes", aktion: true, aktion_cent: 150, bild: "data:image/jpeg;base64,AAAA" };
+    ruf("produkt_speichern", sTim, p); assert.deepEqual([artikel("keks").cent, artikel("keks").normal], [150, 200]);
+    scheitert(() => ruf("produkt_speichern", sTim, { ...p, aktion_cent: 200 }), /unter dem normalen/);
+    scheitert(() => ruf("produkt_speichern", sTim, { ...p, bild: "javascript:alert(1)" }), /violates check/);
+    scheitert(() => ruf("produkt_speichern", sMia, p), /neu an/);
+    ruf("produkt_speichern", sTim, { ...p, aktion: false }); assert.equal(artikel("keks").cent, 200);
+    ruf("produkt_loeschen", sTim, "keks");
+  });
+  await t.test("Geschenk und Pause", () => {
+    const g = x => ruf("bestellen", sMia, uuid(), pos, z.datum, z.pause, 300, x);
+    const b = g({ fuer: " Lea, 9a ", nachricht: "Hallo", boese: 1 });
+    assert.deepEqual(b.geschenk, { fuer: "Lea, 9a", nachricht: "Hallo" });
+    scheitert(() => g({ fuer: "" }), /für wen/); scheitert(() => g({ fuer: "x", nachricht: "x".repeat(121) }), /120/);
+    ruf("stornieren", sMia, b.id);
+    scheitert(() => ruf("pause", sMia, true, "", null), /neu an/);
+    ruf("pause", sTim, true, "Klassenfahrt", null); assert.deepEqual(ruf("start").pause, { text: "Klassenfahrt", bis: null });
+    scheitert(() => kaufe(sMia, "mm-peanut", 1, 150), /geschlossen/);
+    ruf("pause", sTim, true, "", "2020-01-01"); assert.equal(ruf("start").pause, null);   // abgelaufen, von selbst wieder offen
+    ruf("pause", sTim, false, "", null);
+  });
+  await t.test("Allergene: ungeprüft bis zum Eintrag, nur gültige Angaben", () => {
+    assert.ok(ruf("start").produkte.every(p => p.angaben === null));
+    const a = { allergene: ["Milch"], spuren: ["Soja"], vegan: false, halal: false };
+    scheitert(() => ruf("angaben", sMia, "mm-peanut", a), /neu an/);
+    scheitert(() => ruf("angaben", sTim, "mm-peanut", { ...a, spuren: ["Quatsch"] }), /Ungültige/);
+    ruf("angaben", sTim, "mm-peanut", a);
+    assert.deepEqual(artikel("mm-peanut").angaben, { ...a, am: jetztLokal().slice(0, 10) });
+    ruf("angaben", sTim, "mm-peanut", null); assert.equal(artikel("mm-peanut").angaben, null);
+  });
+  await t.test("Wünsche: erst freigeben, dann abstimmen, eine Stimme pro Name", () => {
+    const lea = ruf("anmelden", "Lea Lustig", "9a").token;
+    ruf("wunsch", sMia, " Salz  stangen "); scheitert(() => ruf("wunsch", lea, "salz stangen"), /schon/);
+    assert.equal(ruf("wuensche", lea).length, 0);
+    const w = ruf("team_wuensche", sTim)[0]; assert.equal(w.text, "Salz stangen");
+    ruf("stimme", lea, w.id, true); assert.equal(ruf("team_wuensche", sTim)[0].stimmen, 1);
+    ruf("wunsch_frei", sTim, w.id, "Salzstangen");
+    ruf("stimme", lea, w.id, true); ruf("stimme", ruf("anmelden", "lea lustig", "9a").token, w.id, true);
+    const x = ruf("wuensche", lea)[0]; assert.deepEqual([x.text, x.stimmen, x.meine], ["Salzstangen", 2, true]);
+    ruf("stimme", lea, w.id, false); assert.equal(ruf("wuensche", lea)[0].stimmen, 1);
+    for (const n of ["A1", "A2", "A3"]) ruf("wunsch", lea, n);
+    scheitert(() => ruf("wunsch", lea, "A4"), /schon 3/);
+    ruf("wunsch_loeschen", sTim, w.id); scheitert(() => ruf("team_wuensche", lea), /neu an/);
+  });
+  await t.test("Nicht abgeholt: Sperre ab 2, aufheben, Ausfall zählt nicht, Auswertung ohne Namen", () => {
+    const max = ruf("anmelden", "Max Muster", "7a").token, tag = n => `current_date - ${n}`;
+    const lege = (n, d) => { const b = kaufe(max, "mm-peanut", 1, 150); ruf("status", sTim, b.id, "nicht_abgeholt"); sql(`update shop.bestellungen set datum = ${tag(d)} where id = '${b.id}'`); };
+    // Ferien würden als Ausfall zählen, deshalb für diesen Test ohne Kalender
+    sql("create table shop.merk as select * from shop.schliessungen"); 
+    const ohne = f => { sql("delete from shop.schliessungen"); try { return f(); } finally { sql("insert into shop.schliessungen select * from shop.merk"); } };
+    lege(1, 70); lege(2, 3);
+    ohne(() => assert.equal(ruf("meine", max).gesperrt_bis, null));
+    lege(3, 5);
+    ohne(() => {
+      assert.equal(ruf("meine", max).gesperrt_bis, sql("select current_date - 3 + 14"));
+      scheitert(() => kaufe(max, "mm-peanut", 1, 150), /nicht abgeholt/);
+      assert.equal(ruf("nicht_abgeholt", sTim)[0].anzahl, 2);
+      sql(`insert into shop.schliessungen (von, bis, name) values (${tag(3)}, ${tag(3)}, 'Krank')`);
+      assert.equal(ruf("meine", max).gesperrt_bis, null);
+      sql("delete from shop.schliessungen");
+      ruf("erlassen", sTim, "max muster", "7A"); assert.equal(ruf("meine", max).gesperrt_bis, null);
+    });
+    sql("drop table shop.merk");
+    scheitert(() => ruf("auswertung", sTim, "2020-01-01"), /Berechtigung/);
+    const zeilen = ruf("auswertung", admin, "2020-01-01");
+    assert.equal(zeilen.length, 3); assert.doesNotMatch(JSON.stringify(zeilen), /Max|7a/);
+    // Nach 90 Tagen verschwindet der Name, die Verkaufszeile bleibt
+    sql("update shop.bestellungen set datum = current_date - 100 where status = 'nicht_abgeholt'"); ruf("anmelden", "Max Muster", "7a");
+    assert.equal(sql("select count(*) from shop.bestellungen where name like 'Max%'"), "0");
+    assert.equal(ruf("auswertung", admin, "2020-01-01").length, 3);
   });
   await t.test("Anmeldung: Name prüfen, Team-Code mit Sperre nach 5 Fehlversuchen", () => {
     assert.match(ruf("anmelden", "Mia", "8b").fehler, /Nachnamen/); assert.match(ruf("anmelden", "Mia Muster", "").fehler, /Klasse/);

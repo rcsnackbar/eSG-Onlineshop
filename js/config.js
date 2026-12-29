@@ -12,6 +12,11 @@ export const CONFIG = {
   MIN_CENT: 100,
   MAX_CENT: 2150,
 
+  // Bestand: bis zu so vielen Stück ist ein Artikel im Teambereich als knapp markiert
+  KNAPP_AB: 5,
+  // Sperre: ab 2 nicht abgeholten Bestellungen in 60 Tagen, 14 Tage lang. Auch in shop.einstellungen.
+  SPERRE: { ab: 2, zeitraum: 60, tage: 14 },
+
   KLASSEN: ["5a", "5b", "6a", "6b", "7a", "7b", "8a", "8b", "9a", "9b", "MSS 1", "MSS 2", "MSS 3"],
 };
 export const TESTBETRIEB = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_KEY;
