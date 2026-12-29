@@ -3,7 +3,7 @@ import { jetztLokal, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, PACKUNGSBILD } from "./sortiment.js";
 import { merk, ruf, sitzung } from "./daten.js";
 import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, ersterBesuch, eur, frage, frei, gruppiere, klein, kopf, meldung, mitKnopf, nacheinander, ohneDoppelte, quelle, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
-import { bewege, fliege, klappeWeg, konfetti, tropfen } from "./fluessig.js";
+import { bewege, fliege, klappeWeg, konfetti, rolle, tropfen } from "./fluessig.js";
 import { buehne, naechste, nurAnmeldung } from "./anmeldung.js";
 import { allergenFenster, allergenKnopf } from "./allergene.js";
 
@@ -222,7 +222,7 @@ function zeichneShop() {
 }
 function zeichneSumme() {
   const s = summe(), n = Object.values(korb).reduce((a, b) => a + b, 0);
-  $("tot").textContent = $("tot2").textContent = eur(s);
+  rolle($("tot"), eur(s)); rolle($("tot2"), eur(s)); $("totText").textContent = eur(s);
   $("bar").classList.toggle("leer", !n);
   const zuWenig = s < CONFIG.MIN_CENT, zuViel = s > CONFIG.MAX_CENT;
   $("hint").textContent = pause ? "Bestellen geht gerade nicht" : allesVoll() ? `Alle Pausen voll. Wieder offen: ${zeitpunkt(fenster.schluss)}` : zuViel ? `Höchstens ${eur(CONFIG.MAX_CENT)} pro Bestellung`
@@ -244,9 +244,7 @@ $("v-shop").addEventListener("click", async e => {
     // Alle Karten, denn eine Tüte kann einem anderen Artikel das letzte Stück wegnehmen
     document.querySelectorAll("[data-p]").forEach(k => {
       const q = produkte.find(x => x.id === k.dataset.p), m = korb[q.id] || 0;
-      const zahl = k.querySelector(".qty b");
-      if (zahl.textContent !== String(m)) bewege(zahl, [{ transform: `translateY(${+t.dataset.d * 14}px)`, opacity: 0 }, { transform: "none", opacity: 1 }]);
-      k.classList.toggle("in", m > 0); zahl.textContent = m;
+      k.classList.toggle("in", m > 0); rolle(k.querySelector(".qty b"), m);
       const q0 = k.querySelector(".qty"), war = q0.classList.contains("null");
       q0.classList.toggle("null", !m);
       if (war && m) {   // ein Knopf teilt sich in zwei
@@ -259,7 +257,6 @@ $("v-shop").addEventListener("click", async e => {
     if (t.disabled) t.parentElement.querySelector(n ? '[data-d="-1"]' : '[data-d="1"]').focus();
     zeichneSumme();
     if (+t.dataset.d > 0) fliege(t.closest("[data-p]").querySelector(".img img"), $("bar"));
-    bewege($("tot"), [{ transform: "scale(1.18)" }, { transform: "none" }]);
   }
   if (t.id === "wieder") nochmal(t);
   if (t.dataset.w) stimme(t.dataset.w);
@@ -302,6 +299,7 @@ function stimme(id) {
   const neu = { meine: w.meine, stimmen: w.stimmen };
   zeichneWuensche();
   const k = $("wuensche").querySelector(`[data-w="${id}"]`); k.focus();
+  rolle(k.querySelector("span:last-child"), w.stimmen, w.stimmen + (an ? -1 : 1));
   if (an) bewege(k.querySelector(".voll"), [{ transform: "scale(0)" }, { transform: "scale(1.25)", offset: .6 }, { transform: "none" }], 320);
   nacheinander(id, () => ruf("stimme", { p_id: id, p_an: an })).then(() => { w.sicher = neu; }, () => {
     Object.assign(w, w.sicher); zeichneWuensche(); meldung("Deine Stimme wurde nicht gespeichert. Versuch es noch einmal.");
@@ -309,7 +307,7 @@ function stimme(id) {
 }
 function zeichneWuensche() {
   $("wuensche").innerHTML = wunschListe.map(w => `<div class="best"><div><b>${esc(w.text)}</b>${w.frei ? "" : '<br><span class="klein-text">Wartet auf das Team, nur du siehst das.</span>'}</div>
-    ${w.frei ? `<button class="chip" data-w="${w.id}" aria-pressed="${w.meine}" aria-label="${esc(w.text)}: ${w.meine ? "Stimme zurücknehmen" : "dafür stimmen"}, ${w.stimmen} Stimmen">${HERZ}Will ich auch · ${w.stimmen}</button>` : ""}</div>`).join("")
+    ${w.frei ? `<button class="chip" data-w="${w.id}" aria-pressed="${w.meine}" aria-label="${esc(w.text)}: ${w.meine ? "Stimme zurücknehmen" : "dafür stimmen"}, ${w.stimmen} Stimmen">${HERZ}Will ich auch · <span>${w.stimmen}</span></button>` : ""}</div>`).join("")
     || '<p class="klein-text">Noch keine Vorschläge. Mach den ersten!</p>';
 }
 $("f-wunsch").addEventListener("submit", async e => {

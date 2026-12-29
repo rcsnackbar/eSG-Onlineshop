@@ -144,7 +144,7 @@ input.zahl{width:84px;margin:0;text-align:right;padding:10px}
 
 /* Auswertung */
 .kacheln{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
-.kachel{margin:0;padding:16px}.kachel span{display:block;font-size:.82rem;color:var(--mut);line-height:1.35}.kachel b{font-size:1.6rem;color:var(--navy)}
+.kachel{margin:0;padding:16px}.kachel>span{display:block;font-size:.82rem;color:var(--mut);line-height:1.35}.kachel b{font-size:1.6rem;color:var(--navy)}
 .zwei{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;align-items:start}@media(max-width:760px){.zwei{grid-template-columns:1fr}}
 .balken{width:100%;border-collapse:collapse;font-size:.88rem}.balken th{text-align:left;font-weight:600;color:var(--navy);width:44%;padding:6px 12px 6px 0;overflow-wrap:anywhere}
 .balken td{display:flex;align-items:center;gap:8px;padding:6px 44px 6px 0;position:relative}.balken i{display:block;height:16px;background:var(--or2);border-radius:0 4px 4px 0;flex:none}
@@ -376,3 +376,9 @@ dialog{background:#fff}
 .geheim{-webkit-text-security:disc}.geheim:focus{letter-spacing:.04em}
 .merken{display:flex;gap:10px;align-items:center;min-height:44px;margin:0 0 12px;cursor:pointer;color:#1E293B;font-weight:600}
 .merken input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--or-text)}.merken small{display:block;font-weight:400;color:#475569}
+
+/* Rollende Ziffern (js/fluessig.js, rolle). Die alte Ziffer steht über oder unter der neuen und rollt mit hinaus. */
+.bar b,#tot2,.qty b,.kachel b{font-variant-numeric:tabular-nums}
+.rollt{display:inline-block;overflow:hidden;overflow:clip;vertical-align:bottom}
+.zf{display:inline-block;position:relative}
+.zf::before{content:attr(data-alt);position:absolute;left:0;bottom:100%}.zf.ab::before{bottom:auto;top:100%}
