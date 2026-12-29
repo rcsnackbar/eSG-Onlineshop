@@ -47,7 +47,7 @@ Team-Codes haben 10 zufällige Zeichen und sind nur als bcrypt-Prüfwert gespeic
 
 ## Datenschutz, Impressum und AGB
 
-`datenschutz.html` und `impressum.html` sind Entwürfe. Orange markierte Stellen (`<mark>`) muss die Schule bestätigen oder ergänzen. Sind alle weg, verschwindet auch der Hinweis „Entwurf“. **Speichert der Shop etwas Neues oder kommt ein Dienst dazu (zum Beispiel Brevo), dort mit ändern.** Die Fristen stehen in `shop.aufraeumen()` und in `datenschutz.html`.
+`datenschutz.html` und `impressum.html` sind noch nicht von der Schule freigegeben. Fehlende Angaben stehen dort als „folgt in Kürze“ (`class="folgt"`): Träger mit Vertretung, Telefon, Register- und Steuernummer, datenschutzbeauftragte Person. Sind alle ersetzt, verschwindet auch der Hinweis oben. **Speichert der Shop etwas Neues oder kommt ein Dienst dazu (zum Beispiel Brevo), dort mit ändern.** Die Fristen stehen in `shop.aufraeumen()` und in `datenschutz.html`.
 
 Bestellen heißt im Shop „reservieren“: Gekauft wird erst beim Bezahlen im Bistro. Knopf und AGB müssen dazu passen. Die Mail ans Team über Formspree ist aus (`FORMSPREE_ID` in `js/config.js`).
 

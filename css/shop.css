@@ -366,7 +366,9 @@ dialog{background:#fff}
 
 /* ---- Datenschutz und Impressum ---- */
 .recht p,.recht li{line-height:1.6;color:var(--text,#1E293B)}.recht p{margin:0 0 10px}.recht ul{margin:0;padding-left:20px}.recht a{color:var(--navy)}
-.recht mark{background:#FFE3CC;color:#7A3606;padding:1px 5px;border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.abstimmung{display:flex;gap:14px;align-items:flex-start;background:#EEF2F9;border-radius:14px;padding:16px 18px;margin:18px 0 8px}
+.abstimmung svg{width:24px;height:24px;flex:none;fill:none;stroke:var(--navy);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.recht .abstimmung p{margin:0}
+.folgt{color:#475569;font-style:italic}
 .breit{overflow-x:auto;margin-bottom:12px}.recht table{min-width:520px}.recht th{width:auto}.recht td{color:#1E293B}
 @media(max-width:600px){.recht table{min-width:0}.recht tr:first-child{display:none}.recht tr,.recht td{display:block}.recht tr{border-top:1px solid var(--bd);padding:10px 0}.recht td{border:0;padding:2px 0}.recht td:nth-child(2)::before{content:"Wozu: ";font-weight:700}.recht td:nth-child(3)::before{content:"Wie lange: ";font-weight:700}}
 
