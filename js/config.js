@@ -27,6 +27,6 @@ export const CONFIG = {
   // einen davon oder beendet die Aktion, verschwindet das Plakat von selbst.
   PLAKAT: { produkt: "kinder-bueno", cent: 50, ab: "2027-01-11", bild: "bilder/plakat-kinder-bueno.webp", text: "Kinder Bueno, 0,50 € pro Riegel, ab dem 11.01. erhältlich" },
 
-  KLASSEN: ["5a", "5b", "6a", "6b", "7a", "7b", "8a", "8b", "9a", "9b", "MSS 1", "MSS 2", "MSS 3"],
+  KLASSEN: ["5a", "5b", "6a", "6b", "7a", "7b", "8a", "8b", "9a", "9b", "MSS 1", "MSS 2", "MSS 3", "Lehrer"],
 };
 export const TESTBETRIEB = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_KEY || ["localhost", "127.0.0.1"].includes(globalThis.location?.hostname);

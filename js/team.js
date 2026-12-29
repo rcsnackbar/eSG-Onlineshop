@@ -1,4 +1,5 @@
 import { bewege, klappeWeg, tropfen } from "./fluessig.js";
+import { buehne, nurAnmeldung } from "./anmeldung.js";
 import { CONFIG, TESTBETRIEB } from "./config.js";
 import { jetztLokal, KALENDER_BIS, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, stuecke } from "./sortiment.js";
@@ -517,11 +518,19 @@ $("hilfeZu").onclick = () => $("hilfe").close();
 kopf();
 function login(text = "") {
   $("reiter").innerHTML = "";
-  $("main").innerHTML = `<div class="login"><div class="card"><h2 style="text-align:center">Anmelden fürs Team</h2><form id="f-login" novalidate>
-    <label for="tn">Name</label><input id="tn" autocomplete="username"><label for="tc">Code</label><input id="tc" type="password" inputmode="numeric" maxlength="5" autocomplete="current-password">
-    <button class="btn voll">Anmelden</button><p class="fehler" id="e-login" role="alert">${esc(text)}</p>
-    <p class="klein-text"><a href="index.html">Zurück zum Shop</a></p>
-    ${TESTBETRIEB ? '<p class="klein-text" style="margin-top:12px"><b>Testkonten:</b> „Verwaltung“ mit Code 2000 (Team) und „Admin“ mit Code 1000 (Admin).</p>' : ""}</form></div></div>`;
+  $("main").innerHTML = `<section class="anmeldung"><div class="innen">
+    <div class="spruch"><h2>Hallo Team, ran an die Tüten</h2><p id="wann" role="status"></p></div>
+    <div class="buehne" id="buehne"></div>
+    <form id="f-login" class="card" novalidate>
+      <div class="feld"><label for="tn">Name</label><input id="tn" autocomplete="username"></div>
+      <div class="feld"><label for="tc">Code</label><input id="tc" type="password" inputmode="numeric" maxlength="5" autocomplete="current-password"></div>
+      <button class="btn voll">Anmelden</button><p class="fehler" id="e-login" role="alert">${esc(text)}</p>
+      ${TESTBETRIEB ? '<p class="klein-text"><b>Testkonten:</b> „Verwaltung“ mit Code 2000 (Team) und „Admin“ mit Code 1000 (Admin).</p>' : ""}
+      <p class="klein-text"><a href="index.html">Zurück zum Shop</a></p>
+    </form></div></section>`;
+  nurAnmeldung(true);
+  buehne($("buehne"), { name: $("tn") }, { name: "Dein Name", klasse: "Team" });
+  ruf("start").then(s => { if (s.fenster.schluss && !s.pause) $("wann").textContent = `Nächster Packtermin: ${zeitpunkt(s.fenster.schluss)}`; }).catch(() => {});
 }
 async function los() {
   if (!ich) return login();

@@ -19,6 +19,7 @@
 <link rel="modulepreload" href="js/ui.js">
 <link rel="modulepreload" href="js/allergene.js">
 <link rel="modulepreload" href="js/fluessig.js">
+<link rel="modulepreload" href="js/anmeldung.js">
 <script type="module" src="js/shop.js"></script>
 </head>
 <body>
@@ -31,13 +32,14 @@
 
 <main>
   <div class="klein-text" id="laedt" role="status">Der Shop wird geladen …</div>
-  <section id="v-login" class="login hidden"><div class="card">
-    <h2 style="text-align:center">Anmelden</h2>
-    <form id="f-login" novalidate>
-      <label for="nm">Vor- und Nachname</label>
-      <input id="nm" autocomplete="name">
-      <label for="kl">Klasse / Stufe</label>
-      <select id="kl"><option value="">Bitte wählen …</option></select>
+  <section id="v-login" class="anmeldung hidden"><div class="innen">
+    <div class="spruch"><h2>Snacks für die nächste&nbsp;Pause</h2><p id="wann" role="status"></p></div>
+    <div class="buehne" id="buehne"></div>
+    <form id="f-login" class="card" novalidate>
+      <div class="feld"><label for="nm">Vor- und Nachname</label>
+        <input id="nm" autocomplete="name" maxlength="60"></div>
+      <div class="feld"><label for="kl">Klasse</label>
+        <select id="kl"><option value="">Wählen</option></select></div>
       <button class="btn voll">Shop betreten</button>
       <p class="fehler" id="e-login" role="alert"></p>
       <p class="klein-text">Bestell bitte nur unter deinem eigenen Namen. Bezahlt wird bei der Abholung.</p>

@@ -4,6 +4,7 @@ import { ALLERGENE, KATEGORIEN, PACKUNGSBILD } from "./sortiment.js";
 import { ruf, sitzung } from "./daten.js";
 import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, ersterBesuch, eur, frage, frei, gruppiere, klein, kopf, meldung, mitKnopf, ohneDoppelte, quelle, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
 import { bewege, fliege, klappeWeg, konfetti, tropfen } from "./fluessig.js";
+import { buehne, naechste, nurAnmeldung } from "./anmeldung.js";
 import { allergenFenster, allergenKnopf } from "./allergene.js";
 
 const STATUS = { neu: "Bestellt", gepackt: "Abholbereit", abgeholt: "Abgeholt", nicht_abgeholt: "Nicht abgeholt", storniert: "Storniert" };
@@ -17,7 +18,7 @@ let suchwort = "", bestellungen = [];
 const schlicht = s => s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]/g, "");
 const trifft = p => schlicht([p.name, p.kategorie, ...(p.teile ?? []).map(t => t.name)].join(" ")).includes(schlicht(suchwort));
 
-const zeige = id => { $("laedt").classList.add("hidden"); ["v-login", "v-shop", "v-co", "v-done"].forEach(v => $(v).classList.toggle("hidden", v !== id)); scrollTo(0, 0); };
+const zeige = id => { $("laedt").classList.add("hidden"); ["v-login", "v-shop", "v-co", "v-done"].forEach(v => $(v).classList.toggle("hidden", v !== id)); nurAnmeldung(id === "v-login"); if (id === "v-login") anmeldeseite(); scrollTo(0, 0); };
 const imKorb = () => produkte.filter(p => korb[p.id]);
 const voll = z => z.frei === 0, allesVoll = () => fenster.zeiten.length > 0 && fenster.zeiten.every(voll);
 const summe = () => imKorb().reduce((s, p) => s + p.cent * korb[p.id], 0);
@@ -374,6 +375,11 @@ $("pdf").onclick = e => mitKnopf(e.currentTarget, async () => (await import("./b
 $("nochmal").onclick = betreten;
 
 /* ---------- Anmelden ---------- */
+async function anmeldeseite() {
+  if ($("buehne").children.length) return;
+  buehne($("buehne"), { name: $("nm"), klasse: $("kl") }, { name: "Dein Name", klasse: "Klasse" });
+  try { const s = await ruf("start"); $("wann").textContent = naechste(s.fenster, s.pause); } catch { /* geht auch ohne */ }
+}
 CONFIG.KLASSEN.forEach(k => $("kl").add(new Option(k, k)));
 $("f-login").addEventListener("submit", async e => {
   e.preventDefault();
