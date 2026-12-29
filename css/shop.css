@@ -310,3 +310,11 @@ dialog form>.akt{align-items:center}dialog form>.akt .btn{padding-inline:14px}di
 .anl th{text-align:left;width:36%;color:var(--navy)}.anl th,.anl td{padding:8px 12px 8px 0;border-top:1px solid var(--bd);vertical-align:top}
 @page{margin:14mm}@media print{.anl main{margin:0;padding:0;max-width:none}.anl .logo{margin:0 0 6px}.schritte li::before{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 .plakat{display:block;width:100%;max-width:700px;margin:0 0 16px;padding:0;border:1px solid var(--bd);border-radius:16px;overflow:hidden;background:#fff;cursor:pointer}.plakat img{display:block;width:100%;height:auto}
+/* Der Shop ist immer hell. Farben in Feldern fest, sonst schreibt man im Dunkelmodus weiß auf weiß. */
+:root,:root[data-theme]{color-scheme:light!important}
+input,select,textarea,option,optgroup{color:#0F172A;-webkit-text-fill-color:currentColor;caret-color:#0F172A}
+option,optgroup{background:#fff}
+input::placeholder,textarea::placeholder{color:#64748B;-webkit-text-fill-color:#64748B;opacity:1}
+input:-webkit-autofill,select:-webkit-autofill,textarea:-webkit-autofill{-webkit-text-fill-color:#0F172A;box-shadow:0 0 0 100px #fff inset}
+dialog{background:#fff}
+:where(a){color:var(--navy)}
