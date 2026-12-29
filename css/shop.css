@@ -369,3 +369,8 @@ dialog{background:#fff}
 .recht mark{background:#FFE3CC;color:#7A3606;padding:1px 5px;border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .breit{overflow-x:auto;margin-bottom:12px}.recht table{min-width:520px}.recht th{width:auto}.recht td{color:#1E293B}
 @media(max-width:600px){.recht table{min-width:0}.recht tr:first-child{display:none}.recht tr,.recht td{display:block}.recht tr{border-top:1px solid var(--bd);padding:10px 0}.recht td{border:0;padding:2px 0}.recht td:nth-child(2)::before{content:"Wozu: ";font-weight:700}.recht td:nth-child(3)::before{content:"Wie lange: ";font-weight:700}}
+
+/* Code verdeckt, aber kein Passwortfeld: sonst bietet der Browser am Schulrechner an, ihn zu speichern */
+.geheim{-webkit-text-security:disc}.geheim:focus{letter-spacing:.04em}
+.merken{display:flex;gap:10px;align-items:center;min-height:44px;margin:0 0 12px;cursor:pointer;color:#1E293B;font-weight:600}
+.merken input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--or-text)}.merken small{display:block;font-weight:400;color:#475569}

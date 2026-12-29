@@ -37,7 +37,7 @@ let lauf = 0, neuester = 0;
 /* kurz: nur Bestellungen, das reicht beim regelmäßigen Nachsehen. Sortiment und Wünsche ändern sich selten. */
 async function laden(kurz = false) {
   const n = ++lauf;
-  const [b, nd, ...rest] = await Promise.all([ruf("team"), ruf("nicht_abgeholt"), ...(kurz ? [] : [ruf("start"), ruf("team_wuensche"), admin ? ruf("personen") : []])]);
+  const [b, nd, ...rest] = await Promise.all([ruf("team"), ruf("nicht_abgeholt"), ...(kurz ? [] : [ruf("team_start"), ruf("team_wuensche"), admin ? ruf("personen") : []])]);
   if (n > neuester) {   // eine ältere Antwort, die später ankommt, überschreibt nichts
     neuester = n; best = b; nichtDa = nd;
     for (const x of best) if (unterwegs.has(x.id)) { x.sicher = x.status; x.status = unterwegs.get(x.id); }
@@ -536,7 +536,7 @@ $("main").addEventListener("submit", e => {
     if (!v("tn") || !v("tc")) return fehler("e-login", "Bitte gib Name und Code ein.");
     fehler("e-login", "");
     mitKnopf(e.submitter, async () => {
-      const r = await ruf("team_anmelden", { p_name: v("tn"), p_code: v("tc") });
+      const r = await ruf("team_anmelden", { p_name: v("tn"), p_code: v("tc"), p_merken: $("tm").checked });
       if (r.fehler) return fehler("e-login", r.fehler);
       sitzung.setzen(r); location.reload();
     });
@@ -556,6 +556,13 @@ $("hilfeZu").onclick = () => $("hilfe").close();
 
 /* ---------- Start ---------- */
 kopf();
+// Fremdes Gerät: nach 30 Minuten ohne Tippen oder Klicken abmelden, auch wenn der Laptop dazwischen zugeklappt war
+if (ich?.merken === false) {
+  let zuletzt = Date.now();
+  const wach = () => { if (Date.now() - zuletzt > 18e5) abmelden(); };
+  for (const x of ["pointerdown", "keydown", "wheel"]) addEventListener(x, () => { wach(); zuletzt = Date.now(); }, { passive: true, capture: true });
+  document.addEventListener("visibilitychange", wach); setInterval(wach, 30000);
+}
 function login(text = "") {
   $("reiter").innerHTML = "";
   $("main").innerHTML = `<section class="anmeldung"><div class="innen">
@@ -563,7 +570,8 @@ function login(text = "") {
     <div class="buehne" id="buehne"></div>
     <form id="f-login" class="card" novalidate>
       <div class="feld"><label for="tn">Name</label><input id="tn" autocomplete="username"></div>
-      <div class="feld"><label for="tc">Code</label><input id="tc" type="password" inputmode="numeric" maxlength="5" autocomplete="current-password"></div>
+      <div class="feld"><label for="tc">Code</label><input id="tc" class="geheim" maxlength="20" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+      <label class="merken"><input type="checkbox" id="tm"><span>7 Tage angemeldet bleiben<small>Nur auf deinem eigenen Gerät ankreuzen</small></span></label>
       <button class="btn voll">Anmelden</button><p class="fehler" id="e-login" role="alert">${esc(text)}</p>
       ${TESTBETRIEB ? '<p class="klein-text"><b>Testkonten:</b> „Verwaltung“ mit Code 2000 (Team) und „Admin“ mit Code 1000 (Admin).</p>' : ""}
       <p class="klein-text"><a href="index.html">Zurück zum Shop</a></p>

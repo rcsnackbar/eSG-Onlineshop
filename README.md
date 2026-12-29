@@ -23,6 +23,8 @@ Ferien und gesetzliche Feiertage in Rheinland-Pfalz sind bis April 2030 eingetra
 
 Schülerinnen und Schüler geben nur Name und Klasse ein. Das wird nicht geprüft: Theoretisch kann jemand unter fremdem Namen bestellen. Fremde Bestellungen sehen oder stornieren geht trotzdem nicht, weil jede Bestellung am Gerät hängt, auf dem sie aufgegeben wurde. Der Teambereich zeigt alle Namen und Bestellungen und ist deshalb mit einem Code geschützt.
 
+Team-Codes haben 10 zufällige Zeichen und sind nur als bcrypt-Prüfwert gespeichert. Eine Sperre nach Fehlversuchen gibt es absichtlich nicht: Sonst könnte jeder, der einen Namen kennt, das Team aussperren. Ohne „7 Tage angemeldet bleiben“ endet die Anmeldung beim Schließen des Tabs, nach 30 Minuten ohne Eingabe und spätestens nach 8 Stunden. Verlässt jemand das Team: Konto entfernen, bei einem gemeinsamen Konto unter „Team“ einen neuen Code erzeugen.
+
 ## Regeln im Shop
 
 - **Allergene:** Für 35 von 37 Artikeln am 29.12.2026 bei Herstellern oder Händlern nachgeschlagen, die Quelle steht in `js/sortiment.js` und im Shop beim Artikel. Das Team vergleicht sie unter „Artikel“ mit der Packung, danach gilt dieser Eintrag. Ohne Angaben steht am Artikel „noch nicht geprüft“, und jeder Filter blendet ihn aus. Bitte nie schätzen.

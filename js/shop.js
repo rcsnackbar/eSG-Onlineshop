@@ -20,7 +20,7 @@ const trifft = p => schlicht([p.name, p.kategorie, ...(p.teile ?? []).map(t => t
 
 const zeige = id => { $("laedt").classList.add("hidden"); ["v-login", "v-shop", "v-co", "v-done"].forEach(v => $(v).classList.toggle("hidden", v !== id)); nurAnmeldung(id === "v-login"); if (id === "v-login") anmeldeseite(); scrollTo(0, 0); };
 const imKorb = () => produkte.filter(p => korb[p.id]);
-const voll = z => z.frei === 0, allesVoll = () => fenster.zeiten.length > 0 && fenster.zeiten.every(voll);
+const voll = z => z.voll, allesVoll = () => fenster.zeiten.length > 0 && fenster.zeiten.every(voll);
 const summe = () => imKorb().reduce((s, p) => s + p.cent * korb[p.id], 0);
 
 /* ---------- Laden ---------- */
@@ -327,7 +327,7 @@ function zeichneKasse() {
   if (!zeiten.some(z => !voll(z) && `${z.datum}|${z.pause}` === zeit)) zeit = "";
   $("zeiten").innerHTML = (zeiten.length < fenster.zeiten.length ? `<p class="hinweis">${esc(spaet.name)} gibt es erst ab dem ${datumKurz(abWann(spaet))} ${zeiten.length ? "Deshalb fehlen frühere Pausen." : "Bis dahin gibt es noch keine wählbare Pause. Nimm den Artikel heraus oder bestell später."}</p>` : "") + (zeiten.length && zeiten.every(voll) ? `<p class="hinweis">Diese Pausen sind alle voll. Neue Abholzeiten gibt es wieder: ${zeitpunkt(fenster.schluss)}</p>` : "") + Object.entries(gruppiere(zeiten, z => z.datum)).map(([d, zs]) => `<div class="tag" role="group" aria-label="${esc(tagName(d))}"><h3>${esc(tagName(d))}</h3><div class="zeiten">${zs.map(z => {
     const w = `${z.datum}|${z.pause}`;
-    return `<label class="zeit"><input type="radio" name="zeit" value="${w}" ${w === zeit ? "checked" : ""} ${voll(z) ? "disabled" : ""}><span>${z.pause}. Pause<small>${z.von}–${z.bis}</small>${voll(z) ? "<small>Voll</small>" : z.frei <= 2 && z.frei != null ? `<small class="rest">Noch ${z.frei} ${z.frei === 1 ? "Platz" : "Plätze"}</small>` : ""}</span></label>`;
+    return `<label class="zeit"><input type="radio" name="zeit" value="${w}" ${w === zeit ? "checked" : ""} ${voll(z) ? "disabled" : ""}><span>${z.pause}. Pause<small>${z.von}–${z.bis}</small>${voll(z) ? "<small>Voll</small>" : ""}</span></label>`;
   }).join("")}</div></div>`).join("");
 }
 $("zurKasse").onclick = e => mitKnopf(e.currentTarget, async () => {

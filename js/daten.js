@@ -9,9 +9,16 @@ export const merk = {
   setzen(k, w) { if (TESTBETRIEB) return; try { localStorage.setItem(`rc-snackbar-merk1-${k}`, JSON.stringify(w)); } catch { /* voll oder privater Modus */ } },
   weg(k) { try { localStorage.removeItem(`rc-snackbar-merk1-${k}`); } catch { /* egal */ } },
 };
+// merken: false (Team auf einem fremden Gerät) → nur in diesem Tab, weg beim Schließen
 export const sitzung = {
-  lesen() { try { return JSON.parse(localStorage.getItem(SCHLUESSEL)); } catch { return null; } },
-  setzen(s) { merk.weg("meine"); try { s ? localStorage.setItem(SCHLUESSEL, JSON.stringify(s)) : localStorage.removeItem(SCHLUESSEL); } catch { /* privater Modus */ } },
+  lesen() { try { return JSON.parse(sessionStorage.getItem(SCHLUESSEL) ?? localStorage.getItem(SCHLUESSEL)); } catch { return null; } },
+  setzen(s) {
+    merk.weg("meine");
+    try {
+      sessionStorage.removeItem(SCHLUESSEL); localStorage.removeItem(SCHLUESSEL);
+      if (s) (s.merken === false ? sessionStorage : localStorage).setItem(SCHLUESSEL, JSON.stringify(s));
+    } catch { /* privater Modus */ }
+  },
 };
 
 export class Fehler extends Error {

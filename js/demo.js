@@ -8,6 +8,8 @@ import { Fehler } from "./daten.js";
 const ORT = "rc-snackbar-testdaten-v9";
 const norm = s => String(s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const zufall = (zeichen, n) => Array.from(crypto.getRandomValues(new Uint32Array(n)), x => zeichen[x % zeichen.length]).join("");
+const codeRein = s => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const neuerCode = () => zufall("abcdefghjkmnpqrstuvwxyz23456789", 10).replace(/^.{5}/, "$&-");
 const nr = () => crypto.randomUUID();
 
 const leer = () => ({
@@ -96,15 +98,20 @@ function mitProtokoll(d, wer, id, tu) {
   tu(); protokoll(d, wer, vor, suche());
 }
 
+/* Was ohne Anmeldung sichtbar ist (intern = false), wie shop.startdaten() */
+function startdaten(d, intern) {
+  const tag = heute(), fenster = abholfenster(jetztLokal(), d.schliessungen);
+  return {
+    produkte: d.produkte.map(p => ({ ...p, cent: preis(d, p), normal: statt(d, p), basis: p.cent, bestand: intern || p.bestand <= 3 ? p.bestand : null })),
+    pause: pausiert(d), tipp: tipp(d), ...(intern ? { max_pause: grenze(d) } : {}),
+    fenster: { ...fenster, zeiten: fenster.zeiten.map(z => ({ ...z, voll: frei(d, z) === 0 })) },
+    schliessungen: d.schliessungen.filter(s => s.bis >= tag && s.von <= plusTage(tag, 366)).sort((a, b) => a.von.localeCompare(b.von)),
+  };
+}
+
 const FUNKTIONEN = {
-  start(d) {
-    const tag = heute(), fenster = abholfenster(jetztLokal(), d.schliessungen);
-    return {
-      produkte: d.produkte.map(p => ({ ...p, cent: preis(d, p), normal: statt(d, p), basis: p.cent })), pause: pausiert(d), tipp: tipp(d), max_pause: grenze(d),
-      fenster: { ...fenster, zeiten: fenster.zeiten.map(z => ({ ...z, frei: frei(d, z) })) },
-      schliessungen: d.schliessungen.filter(s => s.bis >= tag && s.von <= plusTage(tag, 366)).sort((a, b) => a.von.localeCompare(b.von)),
-    };
-  },
+  start: d => startdaten(d, false),
+  team_start(d, a) { person(d, a.p_token, TEAM); return startdaten(d, true); },
   anmelden(d, a) {
     const name = a.p_name.trim().replace(/\s+/g, " "), klasse = a.p_klasse.trim();
     if (!/\S \S/.test(name) || name.length > 60) return { fehler: "Bitte gib deinen Vor- und Nachnamen ein." };
@@ -114,11 +121,11 @@ const FUNKTIONEN = {
     return { token, name, klasse };
   },
   team_anmelden(d, a) {
-    const p = d.personen.find(x => norm(x.name) === norm(a.p_name) && x.code === a.p_code.trim());
+    const p = d.personen.find(x => norm(x.name) === norm(a.p_name) && codeRein(x.code) === codeRein(a.p_code));
     if (!p) return { fehler: "Name oder Code stimmen nicht." };
     const token = nr();
     d.sitzungen[token] = { person: p.id };
-    return { token, name: p.name, rolle: p.rolle };
+    return { token, name: p.name, rolle: p.rolle, merken: !!a.p_merken };
   },
   abmelden(d, a) { delete d.sitzungen[a.p_token]; },
   bestellen(d, a) {
@@ -136,7 +143,7 @@ const FUNKTIONEN = {
     for (const x of stuecke(positionen)) brauche[x.id] = (brauche[x.id] || 0) + x.menge;
     for (const id in brauche) {
       const pr = d.produkte.find(y => y.id === id), rest = pr.bestand == null ? Infinity : pr.bestand;
-      if (rest < brauche[id]) throw new Fehler(`${rest ? `Von ${pr.name} ist nur noch ${rest} da.` : `${pr.name} ist gerade ausverkauft.`} Dein Warenkorb wurde angepasst, bitte prüfe ihn.`, "P0001");
+      if (rest < brauche[id]) throw new Fehler(rest > 3 ? `So viel ${pr.name} ist nicht mehr da. Nimm bitte weniger.` : `${rest ? `Von ${pr.name} ist nur noch ${rest} da.` : `${pr.name} ist gerade ausverkauft.`} Dein Warenkorb wurde angepasst, bitte prüfe ihn.`, "P0001");
     }
     const summe_cent = positionen.reduce((s, x) => s + x.menge * x.cent, 0);
     if (summe_cent !== a.p_summe) throw new Fehler("Ein Preis hat sich geändert. Bitte prüfe deinen Warenkorb.", "P0001");
@@ -262,12 +269,12 @@ const FUNKTIONEN = {
   },
   person_anlegen(d, a) {
     person(d, a.p_token, ADMIN);
-    const name = a.p_name.trim().replace(/\s+/g, " "), code = zufall("0123456789", 5);
+    const name = a.p_name.trim().replace(/\s+/g, " "), code = neuerCode();
     if (d.personen.some(p => norm(p.name) === norm(name))) throw new Fehler("Diesen Namen gibt es im Team schon.", "P0001");
     d.personen.push({ id: nr(), name, code, rolle: "team" });
     return code;
   },
-  code_neu(d, a) { const p = anderePerson(d, a.p_token, a.p_id); abmelden(d, p.id); return p.code = zufall("0123456789", 5); },
+  code_neu(d, a) { const p = anderePerson(d, a.p_token, a.p_id); abmelden(d, p.id); return p.code = neuerCode(); },
   rolle(d, a) { const p = anderePerson(d, a.p_token, a.p_id); p.rolle = a.p_rolle; abmelden(d, p.id); },
   person_loeschen(d, a) { const p = anderePerson(d, a.p_token, a.p_id); abmelden(d, p.id); d.personen = d.personen.filter(x => x !== p); },
   schliessung_anlegen(d, a) {

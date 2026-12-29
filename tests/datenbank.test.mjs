@@ -21,7 +21,7 @@ test("Datenbank", { skip }, async t => {
   roh("-1", "-f", "supabase/schema.sql", "-f", "supabase/seed.sql");
   const code = sql("select shop.admin_anlegen('Ada Admin')");
   const admin = ruf("team_anmelden", " ada  ADMIN", code).token;
-  const timCode = String(ruf("person_anlegen", admin, "Tim Team")).padStart(5, "0");
+  const timCode = ruf("person_anlegen", admin, "Tim Team");
   const id = n => ruf("personen", admin).find(p => p.name === n).id;
   const sMia = ruf("anmelden", "  Mia   Muster ", "8b").token, sTim = ruf("team_anmelden", "Tim Team", timCode).token;
 
@@ -174,17 +174,29 @@ test("Datenbank", { skip }, async t => {
     ruf("pause", sTim, true, "", "2020-01-01"); assert.equal(ruf("start").pause, null);   // abgelaufen, von selbst wieder offen
     ruf("pause", sTim, false, "", null);
   });
+  await t.test("Ohne Team-Anmeldung nichts Internes: Bestand, Plätze, Grenze, Umsatz", () => {
+    ruf("bestand", sTim, [{ id: "dextro-cola", bestand: 40 }, { id: "mm-crispy", bestand: 2 }]);
+    const s = ruf("start");
+    assert.deepEqual(Object.keys(s).sort(), ["fenster", "pause", "produkte", "schliessungen", "tipp"]);
+    assert.deepEqual(Object.keys(s.fenster.zeiten[0]).sort(), ["bis", "datum", "pause", "voll", "von"]);
+    assert.equal(artikel("dextro-cola").bestand, null); assert.equal(artikel("mm-crispy").bestand, 2);
+    assert.equal(ruf("team_start", sTim).produkte.find(p => p.id === "dextro-cola").bestand, 40);
+    scheitert(() => ruf("bestellen", sMia, uuid(), [{ id: "dextro-cola", menge: 41 }], z.datum, z.pause, 41 * artikel("dextro-cola").cent), /So viel .* nicht mehr da/);
+    for (const f of ["team_start", "team", "personen", "team_wuensche", "verlauf", "nicht_abgeholt"]) for (const k of [sMia, "", "x"]) scheitert(() => ruf(f, k), /neu an/);
+    scheitert(() => ruf("auswertung", sTim, "2020-01-01"), /Berechtigung/); scheitert(() => ruf("auswertung", sMia, "2020-01-01"), /neu an/);
+    ruf("bestand", sTim, [{ id: "dextro-cola", bestand: null }, { id: "mm-crispy", bestand: null }]);
+  });
   await t.test("Höchstens so viele Bestellungen pro Pause", () => {
-    const l = ruf("start").fenster.zeiten.at(-1), platz = () => ruf("start").fenster.zeiten.at(-1).frei;
+    const l = ruf("start").fenster.zeiten.at(-1), platz = () => +sql(`select coalesce(shop.frei('${l.datum}', ${l.pause}), 99)`), voll = () => ruf("start").fenster.zeiten.at(-1).voll;
     const best = s => ruf("bestellen", s, uuid(), pos, l.datum, l.pause, 300);
     const s = i => ruf("anmelden", `Platz Test${i}`, "9a").token;
     scheitert(() => ruf("grenze", sMia, 9), /neu an/); scheitert(() => ruf("grenze", sTim, 0), /1 bis 999/);
-    assert.equal(ruf("start").max_pause, 5);
+    assert.equal(ruf("team_start", sTim).max_pause, 5);
     ruf("grenze", sTim, 5 - platz() + 2); assert.equal(platz(), 2);
-    const a = s(1), erste = best(a); best(s(2)); assert.equal(platz(), 0);
+    const a = s(1), erste = best(a); best(s(2)); assert.equal(platz(), 0); assert.equal(voll(), true);
     scheitert(() => best(s(3)), /inzwischen voll/);
-    ruf("stornieren", a, erste.id); assert.equal(platz(), 1); best(s(3));   // Storno macht den Platz frei
-    ruf("grenze", sTim, null); assert.equal(platz(), null); best(s(4));
+    ruf("stornieren", a, erste.id); assert.equal(platz(), 1); assert.equal(voll(), false); best(s(3));   // Storno macht den Platz frei
+    ruf("grenze", sTim, null); assert.equal(platz(), 99); assert.equal(voll(), false); best(s(4));
     sql("delete from shop.bestellungen where name like 'Platz Test%'"); ruf("grenze", sTim, 5);
   });
   await t.test("Allergene: Eintrag des Teams ersetzt den nachgeschlagenen, nur gültige Angaben", () => {
@@ -249,14 +261,18 @@ test("Datenbank", { skip }, async t => {
     assert.equal(sql("select count(*) from shop.bestellungen where name like 'Max%'"), "0");
     assert.ok(ruf("auswertung", admin, "2020-01-01").every(z => z.status === "abgeholt"));
   });
-  await t.test("Anmeldung: Name prüfen, Team-Code mit Sperre nach 5 Fehlversuchen", () => {
+  await t.test("Anmeldung: Name prüfen, langer Team-Code, niemand lässt sich aussperren, Dauer", () => {
     assert.match(ruf("anmelden", "Mia", "8b").fehler, /Nachnamen/); assert.match(ruf("anmelden", "Mia Muster", "").fehler, /Klasse/);
     scheitert(() => ruf("person_anlegen", admin, "tim team"), /schon/);
-    const falsch = timCode === "00000" ? "00001" : "00000";
-    for (let i = 0; i < 5; i++) assert.match(ruf("team_anmelden", "Tim Team", falsch).fehler, /stimmen nicht/);
-    assert.match(ruf("team_anmelden", "Tim Team", timCode).fehler, /15 Minuten/);
+    assert.match(timCode, /^[a-hjkmnp-z2-9]{5}-[a-hjkmnp-z2-9]{5}$/);
+    for (let i = 0; i < 7; i++) assert.equal(ruf("team_anmelden", "Tim Team", "aaaaa-aaaaa").fehler, "Name oder Code stimmen nicht.");
+    for (const [n, c] of [["Gibt es nicht", timCode], ["Tim Team", ""], ["Tim Team", null], [null, null]]) assert.match(ruf("team_anmelden", n, c).fehler, /stimmen nicht/);
+    const kurz = ruf("team_anmelden", "Tim Team", ` ${timCode.toUpperCase().replace("-", " ")} `), lang = ruf("team_anmelden", "Tim Team", timCode, true);
+    const dauer = t => sql(`select round(extract(epoch from gueltig_bis - now()) / 3600) from shop.sitzungen where token_hash = sha256('${t}')`);
+    assert.equal(kurz.merken, false); assert.equal(dauer(kurz.token), "8"); assert.equal(dauer(lang.token), "168");
+    assert.equal(sql(`select count(*) from shop.personen where code_hash like '%${timCode.slice(0, 5)}%'`), "0");
     const c = ruf("code_neu", admin, id("Tim Team"));
-    assert.ok(ruf("team_anmelden", "Tim Team", String(c).padStart(5, "0")).token);
-    scheitert(() => ruf("team", sTim), /neu an/);
+    assert.ok(ruf("team_anmelden", "Tim Team", c).token); assert.match(ruf("team_anmelden", "Tim Team", timCode).fehler, /stimmen nicht/);
+    scheitert(() => ruf("team", sTim), /neu an/); scheitert(() => ruf("team", lang.token), /neu an/);
   });
 });

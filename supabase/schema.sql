@@ -93,9 +93,7 @@ create table shop.personen (
   id uuid primary key default gen_random_uuid(),
   name text not null check (length(name) between 1 and 60),
   rolle text not null default 'team' check (rolle in ('team','admin')),
-  code_hash text not null,
-  fehlversuche int not null default 0,
-  gesperrt_bis timestamptz
+  code_hash text not null            -- bcrypt, der Code selbst steht nirgends
 );
 create unique index on shop.personen (lower(name));
 
@@ -237,14 +235,17 @@ begin
   return r;
 end $$;
 
+create function shop.code_rein(p_code text) returns text
+language sql immutable set search_path = '' as $$ select regexp_replace(lower(coalesce(p_code, '')), '[^a-z0-9]', '', 'g') $$;
+
+-- Zehn Zeichen wie k7mfp-2xw9r, ohne die leicht verwechselten i, l, o, 0 und 1
 create function shop.neuer_code(p_person uuid) returns text
 language plpgsql volatile set search_path = '' as $$
-declare c text := shop.zufall('0123456789', 5);
+declare c text := shop.zufall('abcdefghjkmnpqrstuvwxyz23456789', 10);
 begin
-  update shop.personen set code_hash = extensions.crypt(c, extensions.gen_salt('bf', 8)),
-    fehlversuche = 0, gesperrt_bis = null where id = p_person;
+  update shop.personen set code_hash = extensions.crypt(c, extensions.gen_salt('bf', 10)) where id = p_person;
   delete from shop.sitzungen where person_id = p_person;
-  return c;
+  return left(c, 5) || '-' || right(c, 5);
 end $$;
 
 -- Nur im SQL-Editor: select shop.admin_anlegen('Vorname Nachname');  → gibt den Code zurück
@@ -316,23 +317,35 @@ create function shop.frei(p_datum date, p_pause int) returns int language sql st
   from shop.einstellungen e
 $$;
 
-create function public.shop_start() returns jsonb
-language sql stable security definer set search_path = '' as $$
+-- Ohne Anmeldung lesbar, deshalb nichts Internes: Bestand nur, wenn er knapp ist (bis 3), bei Pausen nur voll oder nicht.
+create function shop.startdaten(p_intern boolean) returns jsonb
+language sql stable set search_path = '' as $$
   with f as (select * from shop.abholfenster(shop.jetzt()))
   select jsonb_build_object(
     'produkte', (select coalesce(jsonb_agg(to_jsonb(p) - 'sort' || jsonb_build_object(
-        'cent', shop.preis(p), 'normal', shop.statt(p), 'basis', p.cent) order by p.sort, p.name), '[]') from shop.produkte p),
+        'cent', shop.preis(p), 'normal', shop.statt(p), 'basis', p.cent,
+        'bestand', case when p_intern or p.bestand <= 3 then p.bestand end) order by p.sort, p.name), '[]') from shop.produkte p),
     'pause', (select jsonb_build_object('text', pause_text, 'bis', pause_bis) from shop.einstellungen where shop.pausiert()),
     'tipp', (select to_jsonb(t) - 'id' from shop.tipp t where t.bis >= shop.jetzt()::date),
     'fenster', jsonb_build_object(
       'schluss', (select to_char(min(schluss), 'YYYY-MM-DD"T"HH24:MI') from f),
       'packtag', (select min(packtag) from f),
       'zeiten', (select coalesce(jsonb_agg(jsonb_build_object('datum', datum, 'pause', pause,
-        'von', to_char(von,'HH24:MI'), 'bis', to_char(bis,'HH24:MI'), 'frei', shop.frei(datum, pause)) order by datum, von), '[]') from f)),
-    'max_pause', (select max_pause from shop.einstellungen),
+        'von', to_char(von,'HH24:MI'), 'bis', to_char(bis,'HH24:MI'), 'voll', coalesce(shop.frei(datum, pause) = 0, false)) order by datum, von), '[]') from f)),
     'schliessungen', (select coalesce(jsonb_agg(to_jsonb(s) order by s.von), '[]') from shop.schliessungen s
       where s.bis >= shop.jetzt()::date and s.von <= shop.jetzt()::date + 366))
+    || case when p_intern then jsonb_build_object('max_pause', (select max_pause from shop.einstellungen)) else '{}' end
 $$;
+
+create function public.shop_start() returns jsonb
+language sql stable security definer set search_path = '' as $$ select shop.startdaten(false) $$;
+
+create function public.shop_team_start(p_token text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform shop.person(p_token, array['team','admin']);
+  return shop.startdaten(true);
+end $$;
 
 create function public.shop_anmelden(p_name text, p_klasse text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
@@ -343,24 +356,18 @@ begin
   return jsonb_build_object('token', shop.neue_sitzung(null, n, k, interval '30 days'), 'name', n, 'klasse', k);
 end $$;
 
--- Gibt bei falschen Daten {fehler} zurück statt abzubrechen, damit der Fehlversuch gezählt bleibt.
-create function public.shop_team_anmelden(p_name text, p_code text) returns jsonb
+-- Absichtlich keine Sperre nach Fehlversuchen: Die Namen sind bekannt, sonst könnte jeder das Team zur Pause aussperren.
+-- Schutz ist die Länge des Codes (31^10 Möglichkeiten). Groß/klein, Striche und Leerzeichen sind egal.
+create function public.shop_team_anmelden(p_name text, p_code text, p_merken boolean default false) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
-declare r shop.personen;
+declare r shop.personen; c text := shop.code_rein(p_code);
 begin
-  select * into r from shop.personen where lower(name) = lower(regexp_replace(trim(p_name), '\s+', ' ', 'g')) for update;
-  if r.id is null then return jsonb_build_object('fehler', 'Name oder Code stimmen nicht.'); end if;
-  if r.gesperrt_bis > now() then
-    return jsonb_build_object('fehler', 'Zu viele Fehlversuche. Versuch es in 15 Minuten noch einmal.');
-  end if;
-  if extensions.crypt(trim(coalesce(p_code,'')), r.code_hash) <> r.code_hash then
-    update shop.personen set
-      fehlversuche = case when r.fehlversuche >= 4 then 0 else r.fehlversuche + 1 end,
-      gesperrt_bis = case when r.fehlversuche >= 4 then now() + interval '15 minutes' end where id = r.id;
-    return jsonb_build_object('fehler', 'Name oder Code stimmen nicht.');
-  end if;
-  update shop.personen set fehlversuche = 0, gesperrt_bis = null where id = r.id;
-  return jsonb_build_object('token', shop.neue_sitzung(r.id, null, null, interval '7 days'), 'name', r.name, 'rolle', r.rolle);
+  select * into r from shop.personen where lower(name) = lower(regexp_replace(trim(p_name), '\s+', ' ', 'g'));
+  -- Auch bei unbekanntem Namen rechnen, damit die Antwortzeit nicht verrät, welche Namen es gibt
+  if extensions.crypt(c, coalesce(r.code_hash, extensions.gen_salt('bf', 10))) is distinct from r.code_hash then
+    return jsonb_build_object('fehler', 'Name oder Code stimmen nicht.'); end if;
+  return jsonb_build_object('name', r.name, 'rolle', r.rolle, 'merken', coalesce(p_merken, false),
+    'token', shop.neue_sitzung(r.id, null, null, case when p_merken then interval '7 days' else interval '8 hours' end));
 end $$;
 
 create function public.shop_abmelden(p_token text) returns void
@@ -408,8 +415,9 @@ begin
     from shop.stuecke(pos) x join shop.produkte p on p.id = x.id
    where p.bestand < x.menge limit 1;
   if found then
-    raise exception '%', case when f.rest = 0 then format('%s ist gerade ausverkauft.', f.name) else format('Von %s ist nur noch %s da.', f.name, f.rest) end
-      || ' Dein Warenkorb wurde angepasst, bitte prüfe ihn.'; end if;
+    raise exception '%', case when f.rest = 0 then format('%s ist gerade ausverkauft. Dein Warenkorb wurde angepasst, bitte prüfe ihn.', f.name)
+      when f.rest <= 3 then format('Von %s ist nur noch %s da. Dein Warenkorb wurde angepasst, bitte prüfe ihn.', f.name, f.rest)
+      else format('So viel %s ist nicht mehr da. Nimm bitte weniger.', f.name) end; end if;
   if s <> p_summe then raise exception 'Ein Preis hat sich geändert. Bitte prüfe deinen Warenkorb.'; end if;
   if s < e.min_cent then raise exception 'Der Mindestbestellwert ist nicht erreicht.'; end if;
   if s > e.max_cent then raise exception 'Der Höchstbestellwert ist überschritten.'; end if;
