@@ -43,6 +43,12 @@ Schülerinnen und Schüler geben nur Name und Klasse ein. Das wird nicht geprüf
 - **Änderungsverlauf:** 90 Tage lang steht unter „Artikel“, „Verlauf“, wer welchen Artikel geändert hat, mit „Rückgängig“. Bestand und „ausverkauft“ sind nicht dabei.
 - **Kurzanleitung:** `anleitung.html`, eine A4-Seite. Ändern sich Pausen oder Packzeiten, dort anpassen.
 
+## Datenschutz, Impressum und AGB
+
+`datenschutz.html` und `impressum.html` sind Entwürfe. Orange markierte Stellen (`<mark>`) muss die Schule bestätigen oder ergänzen. Sind alle weg, verschwindet auch der Hinweis „Entwurf“. **Speichert der Shop etwas Neues oder kommt ein Dienst dazu (zum Beispiel Brevo), dort mit ändern.** Die Fristen stehen in `shop.aufraeumen()` und in `datenschutz.html`.
+
+Bestellen heißt im Shop „reservieren“: Gekauft wird erst beim Bezahlen im Bistro. Knopf und AGB müssen dazu passen. Die Mail ans Team über Formspree ist aus (`FORMSPREE_ID` in `js/config.js`).
+
 ## Langsames WLAN und Schullaptops
 
 Bilder sind zusammen rund 0,5 MB groß. Oben Sichtbares und die zuletzt bestellten Artikel laden zuerst, der Rest beim Scrollen. Beim zweiten Besuch kommen die Bilder aus dem Speicher des Geräts (`sw.js`).
