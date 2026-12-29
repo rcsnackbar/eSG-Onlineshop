@@ -570,10 +570,10 @@ function login(text = "") {
     <div class="buehne" id="buehne"></div>
     <form id="f-login" class="card" novalidate>
       <div class="feld"><label for="tn">Name</label><input id="tn" autocomplete="username"></div>
-      <div class="feld"><label for="tc">Code</label><input id="tc" class="geheim" maxlength="20" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+      <div class="feld"><label for="tc">Code</label><input id="tc" class="geheim" maxlength="40" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
       <label class="merken"><input type="checkbox" id="tm"><span>7 Tage angemeldet bleiben<small>Nur auf deinem eigenen Gerät ankreuzen</small></span></label>
       <button class="btn voll">Anmelden</button><p class="fehler" id="e-login" role="alert">${esc(text)}</p>
-      ${TESTBETRIEB ? '<p class="klein-text"><b>Testkonten:</b> „Verwaltung“ mit Code 2000 (Team) und „Admin“ mit Code 1000 (Admin).</p>' : ""}
+      ${TESTBETRIEB ? '<p class="klein-text"><b>Testkonto:</b> „Verwaltung“ mit Code 2000. Für „Admin“ brauchst du das Passwort.</p>' : ""}
       <p class="klein-text"><a href="index.html">Zurück zum Shop</a></p>
     </form></div></section>`;
   nurAnmeldung(true);

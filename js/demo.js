@@ -1,11 +1,11 @@
 /* Testbetrieb: dieselben Funktionen wie in der Datenbank, aber nur im Browser gespeichert.
-   Nicht für echte Bestellungen. Codes stehen hier im Klartext, es sind nur Testkonten. */
+   Nicht für echte Bestellungen. Codes stehen hier im Klartext, es sind nur Testkonten, die im echten Shop nicht gelten. */
 import { CONFIG } from "./config.js";
 import { ALLERGENE, SORTIMENT, stuecke } from "./sortiment.js";
 import { abholfenster, faelltAus, festeSchliessungen, jetztLokal, plusTage } from "./kalender.js";
 import { Fehler } from "./daten.js";
 
-const ORT = "rc-snackbar-testdaten-v9";
+const ORT = "rc-snackbar-testdaten-v10";
 const norm = s => String(s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const zufall = (zeichen, n) => Array.from(crypto.getRandomValues(new Uint32Array(n)), x => zeichen[x % zeichen.length]).join("");
 const codeRein = s => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -15,7 +15,7 @@ const nr = () => crypto.randomUUID();
 const leer = () => ({
   produkte: SORTIMENT.map(p => ({ ...p })),
   schliessungen: festeSchliessungen().map(s => ({ id: nr(), ...s })),
-  personen: [["Admin", "1000", "admin"], ["Verwaltung", "2000", "team"]]
+  personen: [["Admin", "Riegel-Pause-Blau-58", "admin"], ["Verwaltung", "2000", "team"]]
     .map(([name, code, rolle]) => ({ id: nr(), name, code, rolle })),
   sitzungen: {},   // Token → {person} für das Team, {name, klasse} für Schüler
   bestellungen: [],
