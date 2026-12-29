@@ -5,7 +5,7 @@ import { ALLERGENE, SORTIMENT, stuecke } from "./sortiment.js";
 import { abholfenster, faelltAus, festeSchliessungen, jetztLokal, plusTage } from "./kalender.js";
 import { Fehler } from "./daten.js";
 
-const ORT = "rc-snackbar-testdaten-v7";
+const ORT = "rc-snackbar-testdaten-v9";
 const norm = s => String(s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const zufall = (zeichen, n) => Array.from(crypto.getRandomValues(new Uint32Array(n)), x => zeichen[x % zeichen.length]).join("");
 const nr = () => crypto.randomUUID();
@@ -19,6 +19,7 @@ const leer = () => ({
   bestellungen: [],
   // Nur ein Beispiel, damit man im Testbetrieb sieht, wie es aussieht
   tipp: { produkt: "skittles-sour", cent: 80, text: "Beispiel: diese Woche 20 Cent günstiger.", bis: plusTage(jetztLokal().slice(0, 10), 14) },
+  verlauf: [],     // {id, wann, wer, art, produkt, name, vorher, nachher}
   wuensche: [],    // {id, text, frei, von, stimmen: [wer]}
 });
 let speicher = null;
@@ -75,6 +76,23 @@ function wunschText(d, text, id = null) {
 const nachStimmen = (a, b) => b.stimmen - a.stimmen || a.text.localeCompare(b.text, "de");
 const abmelden = (d, id) => { for (const t in d.sitzungen) if (d.sitzungen[t].person === id) delete d.sitzungen[t]; };
 
+/* Änderungsverlauf wie shop.protokoll() in der Datenbank */
+const FELDER = ["name", "cent", "kategorie", "bild", "aktion", "aktion_cent", "ab", "inhalt", "angaben"];
+const gleich = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+function protokoll(d, wer, vor, nach) {
+  const anders = vor && nach ? FELDER.filter(f => !gleich(vor[f], nach[f])) : null;
+  if (anders && !anders.length) return;
+  const nur = p => Object.fromEntries(anders.map(f => [f, p[f] ?? null]));
+  d.verlauf.unshift({ id: (d.verlauf[0]?.id ?? 0) + 1, wann: jetztLokal(), wer, art: !vor ? "neu" : !nach ? "geloescht" : "geaendert", produkt: (nach ?? vor).id, name: (nach ?? vor).name,
+    vorher: anders ? nur(vor) : vor && { ...vor }, nachher: anders && nur(nach) });
+  d.verlauf.length = Math.min(d.verlauf.length, 50);
+}
+/* Führt eine Änderung an einem Artikel aus und schreibt sie in den Verlauf */
+function mitProtokoll(d, wer, id, tu) {
+  const suche = () => d.produkte.find(p => p.id === id), vor = suche() && structuredClone(suche());
+  tu(); protokoll(d, wer, vor, suche());
+}
+
 const FUNKTIONEN = {
   start(d) {
     const tag = heute();
@@ -123,6 +141,8 @@ const FUNKTIONEN = {
     if (d.bestellungen.filter(b => norm(b.name) === norm(p.name) && norm(b.klasse) === norm(p.klasse) && b.status === "neu").length >= 5) throw new Fehler("Unter diesem Namen gibt es schon 5 offene Bestellungen.", "P0001");
     const f = abholfenster(jetztLokal(), d.schliessungen);
     if (!f.zeiten.some(z => z.datum === a.p_datum && z.pause === a.p_pause)) throw new Fehler("Diese Abholzeit ist nicht mehr wählbar. Bitte such dir eine neue aus.", "P0409");
+    const spaeter = stuecke(positionen).map(x => d.produkte.find(y => y.id === x.id)).find(x => x.ab > a.p_datum);
+    if (spaeter) throw new Fehler(`${spaeter.name} gibt es erst ab dem ${spaeter.ab.slice(8)}.${spaeter.ab.slice(5, 7)}. Bitte wähle eine spätere Pause.`, "P0001");
     const b = {
       id: a.p_id, token: a.p_token, name: p.name, klasse: p.klasse,
       datum: a.p_datum, pause: a.p_pause, schluss: f.schluss, positionen, summe_cent, geschenk: a.p_geschenk, status: "neu", erstellt: new Date().toISOString(),
@@ -173,10 +193,9 @@ const FUNKTIONEN = {
     for (const x of a.p_werte) { const p = d.produkte.find(y => y.id === x.id); if (p) p.bestand = x.bestand; }
   },
   angaben(d, a) {
-    person(d, a.p_token, TEAM);
-    const n = a.p_angaben;
+    const ich = person(d, a.p_token, TEAM), n = a.p_angaben;
     if (n && ![...n.allergene, ...n.spuren].every(x => ALLERGENE.includes(x))) throw new Fehler("Ungültige Angaben.", "P0001");
-    d.produkte.find(p => p.id === a.p_id).angaben = n && { ...n, am: heute() };
+    mitProtokoll(d, ich.name, a.p_id, () => { d.produkte.find(p => p.id === a.p_id).angaben = n && { ...n, am: heute() }; });
   },
   nicht_abgeholt(d, a) { person(d, a.p_token, TEAM); return nichtAbgeholt(d); },
   erlassen(d, a) {
@@ -206,16 +225,29 @@ const FUNKTIONEN = {
   },
   verfuegbar(d, a) { person(d, a.p_token, TEAM); d.produkte.find(p => p.id === a.p_id).verfuegbar = a.p_verfuegbar; },
   produkt_speichern(d, a) {
-    person(d, a.p_token, TEAM);
-    const da = d.produkte.find(p => p.id === a.p_produkt.id);
-    da ? Object.assign(da, a.p_produkt) : d.produkte.push({ verfuegbar: true, bestand: null, angaben: null, inhalt: null, ...a.p_produkt });
+    const ich = person(d, a.p_token, TEAM), da = d.produkte.find(p => p.id === a.p_produkt.id);
+    mitProtokoll(d, ich.name, a.p_produkt.id, () => { da ? Object.assign(da, a.p_produkt) : d.produkte.push({ verfuegbar: true, bestand: null, angaben: null, inhalt: null, ...a.p_produkt }); });
   },
   produkt_loeschen(d, a) {
-    person(d, a.p_token, TEAM);
-    const t = d.produkte.find(p => p.inhalt?.includes(a.p_id));
+    const ich = person(d, a.p_token, TEAM), t = d.produkte.find(p => p.inhalt?.includes(a.p_id));
     if (t) throw new Fehler(`Der Artikel steckt in der Snack-Tüte „${t.name}“. Ändere oder lösche zuerst die Tüte.`, "P0001");
     if (d.tipp?.produkt === a.p_id) d.tipp = null;
-    d.produkte = d.produkte.filter(p => p.id !== a.p_id);
+    mitProtokoll(d, ich.name, a.p_id, () => { d.produkte = d.produkte.filter(p => p.id !== a.p_id); });
+  },
+  verlauf(d, a) {
+    person(d, a.p_token, TEAM);
+    return d.verlauf.map(v => ({ ...v, vorher: v.vorher && { ...v.vorher, ...("bild" in v.vorher && { bild: true }) } }));
+  },
+  zurueck(d, a) {
+    const ich = person(d, a.p_token, TEAM), v = d.verlauf.find(x => x.id === a.p_id), p = d.produkte.find(x => x.id === v?.produkt);
+    if (!v || v.art === "neu") throw new Fehler("Das lässt sich nicht zurücknehmen.", "P0001");
+    if (v.art === "geloescht" && p) throw new Fehler("Diesen Artikel gibt es schon wieder.", "P0001");
+    if (v.art === "geaendert" && !p) throw new Fehler("Diesen Artikel gibt es nicht mehr.", "P0001");
+    if (p && Object.keys(v.nachher).some(f => !gleich(p[f], v.nachher[f]))) throw new Fehler("Das wurde seitdem noch einmal geändert. Nimm zuerst die neuere Änderung zurück.", "P0001");
+    const r = { ...p, ...v.vorher };
+    if (r.aktion_cent && r.aktion_cent >= r.cent) throw new Fehler("Der Aktionspreis läge dann über dem normalen Preis. Ändere zuerst die Aktion.", "P0001");
+    if (r.inhalt?.some(id => !d.produkte.some(x => x.id === id))) throw new Fehler("Ein Artikel aus dieser Tüte fehlt im Sortiment.", "P0001");
+    mitProtokoll(d, ich.name, r.id, () => { p ? Object.assign(p, r) : d.produkte.push(r); });
   },
   personen(d, a) {
     const ich = person(d, a.p_token, ADMIN);

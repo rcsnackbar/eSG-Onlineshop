@@ -15,6 +15,7 @@ const ANGABEN = {
   "corny-erdbeer": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse"], false, "https://corny.com/de/produkte/corny-classic/corny-classic-erdbeer-joghurt"),
   "corny-milch": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse"], false, "https://corny.com/de/produkte/corny-milch/corny-milch-classic"),
   "corny-dark-white": n(["Gluten", "Milch"], ["Schalenfrüchte", "Erdnüsse"], false, "https://corny.com/de/produkte/corny-milch/corny-milch-dark-white"),
+  "kinder-bueno": n(["Gluten", "Milch", "Schalenfrüchte", "Soja"], [], false, "https://www.kinder.com/de/de/kinder-bueno"),
   "ja-schoko-banane": n(["Gluten", "Milch"], ["Erdnüsse", "Schalenfrüchte", "Soja", "Sesam"], false, "https://www.rewe.de/shop/p/ja-muesli-riegel-schokolade-banane-8x25g/7224856"),
   "ja-erdnuss": n(["Gluten", "Erdnüsse", "Milch"], ["Schalenfrüchte", "Soja", "Sesam"], false, "https://www.rewe.de/shop/p/ja-muesli-riegel-erdnuss-suess-salzig-8x25g/9092513"),
   "ja-schoko": n(["Gluten", "Erdnüsse", "Milch"], ["Schalenfrüchte", "Soja", "Sesam"], false, "https://www.rewe.de/shop/p/ja-muesli-riegel-schokolade-8x25g/7228581"),
@@ -43,7 +44,7 @@ const ANGABEN = {
   "multivitaminsaft": n([], [], false, "https://gueldenkron.de/marken/gueldenkron/multivitamin-50-mit-suessstoff/"),
 };
 const p = (id, name, cent, kategorie, aktion = false) =>
-  ({ id, name, cent, aktion_cent: null, kategorie, bild: `bilder/${id}.webp`, aktion, verfuegbar: true, bestand: null, angaben: ANGABEN[id] ?? null, inhalt: null });
+  ({ id, name, cent, aktion_cent: null, kategorie, bild: `bilder/${id}.webp`, aktion, ab: null, verfuegbar: true, bestand: null, angaben: ANGABEN[id] ?? null, inhalt: null });
 
 /* Snack-Tüte: fertiges Paket aus mehreren Artikeln zum Festpreis */
 const tuete = (id, name, cent, inhalt) => ({ ...p(id, name, cent, "Snack-Tüten"), bild: "", inhalt });
@@ -70,6 +71,7 @@ export const SORTIMENT = [
   p("corny-erdbeer", "Corny Erdbeer-Joghurt", 50, "Riegel"),
   p("corny-milch", "Corny Milch Classic", 50, "Riegel"),
   p("corny-dark-white", "Corny Milch Dark and White", 50, "Riegel"),
+  { ...p("kinder-bueno", "Kinder Bueno", 50, "Riegel", true), ab: "2027-01-11" },   // Aktion startet am 11.01.
   p("ja-schoko-banane", "ja! Riegel Schokolade-Banane", 50, "Riegel"),
   p("ja-erdnuss", "ja! Riegel Erdnuss", 50, "Riegel"),
   p("ja-schoko", "ja! Riegel Schokolade", 50, "Riegel"),

@@ -285,3 +285,27 @@ dialog form>.akt{align-items:center}dialog form>.akt .btn{padding-inline:14px}di
 .flug{position:fixed;z-index:60;pointer-events:none;display:flex;align-items:center;justify-content:center}.flug img{width:100%;height:100%;object-fit:contain}
 #fertig{position:relative}.konf{position:absolute;left:50%;top:110px;pointer-events:none}.konf span{position:absolute;width:10px;height:7px;border-radius:2px}
 .zeit input:checked+span{animation:plopp .32s var(--feder)}@keyframes plopp{from{transform:scale(.92)}60%{transform:scale(1.04)}}
+
+/* Eigene Bestellungen, Suche, Betrag, Abhaken */
+#kontoAuf{color:var(--navy);text-align:left;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:600px){.nurbreit{display:none}}
+.suche{margin-bottom:20px}.suche input{margin:0;padding:14px 16px;border-radius:14px}
+.sucht #meineBox,.sucht #letzte,.sucht #tipp,.sucht #tuetenBox,.sucht #aktBox,.sucht #chips{display:none}.sucht #sortBox{margin-top:0;min-height:60vh}
+.leerung{grid-column:1/-1;color:#475569;margin:0}
+.konto{border-top:1px solid var(--bd)}#kontoListe{margin-top:14px}
+.konto summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;font-size:.95rem;font-weight:400;list-style:none}.konto summary::-webkit-details-marker{display:none}
+.konto summary small{color:#475569;font-size:.85rem}.konto summary .st{flex:none}.konto summary .st::after{content:" ▾"}.konto[open] summary .st::after{content:" ▴"}
+.konto p{margin:0 0 12px}.konto .akt{padding:4px 0 16px}.konto .row{font-size:.9rem}
+.weg{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);margin:4px 0 12px;padding:0;text-align:center;font-size:.8rem;font-weight:600;color:var(--mut)}
+.weg li{position:relative;padding-top:22px}.weg li::before{content:"";position:absolute;top:4px;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#CBD5E1;z-index:1}
+.weg li+li::after{content:"";position:absolute;top:9px;right:50%;width:100%;height:4px;background:#CBD5E1}
+.weg .ja{color:var(--navy)}.weg .ja::before,.weg li.ja::after{background:var(--or)}
+.bring{display:inline-block;margin:14px 0 4px;padding:12px 22px;border-radius:14px;background:#FDE7D5;color:#8A3D05;font-size:1.25rem;font-weight:700}.bring b{font-size:1.6rem}
+.haken{margin-top:8px}.haken label{display:flex;align-items:center;gap:12px;margin:0;padding:9px 0;font-size:.98rem;font-weight:500;color:#0F172A;cursor:pointer}
+.haken input{width:24px;height:24px;margin:0;flex:none;accent-color:var(--or-text)}.haken input:checked+span{color:var(--mut);text-decoration:line-through}
+
+/* Kurzanleitung, passt gedruckt auf eine A4-Seite */
+.anl main{max-width:820px}.anl .logo{margin:24px 0 8px}.anl .logo p{display:block;font-size:.92rem;color:#475569}.anl .logo h1{font-size:1.35rem;white-space:normal}.anl h2{color:var(--navy);font-size:1.15rem;margin:22px 0 8px}
+.anl .schritte p{margin:2px 0 0;line-height:1.5}.anl table{width:100%;border-collapse:collapse;font-size:.92rem;line-height:1.45}
+.anl th{text-align:left;width:36%;color:var(--navy)}.anl th,.anl td{padding:8px 12px 8px 0;border-top:1px solid var(--bd);vertical-align:top}
+@page{margin:14mm}@media print{.anl main{margin:0;padding:0;max-width:none}.anl .logo{margin:0 0 6px}.schritte li::before{print-color-adjust:exact;-webkit-print-color-adjust:exact}}

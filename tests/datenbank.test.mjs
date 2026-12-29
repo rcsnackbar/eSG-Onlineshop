@@ -43,7 +43,7 @@ test("Datenbank", { skip }, async t => {
 
   const start = ruf("start"), z = start.fenster.zeiten[0], pos = [{ id: "mm-peanut", menge: 2 }];
   await t.test("Startdaten", () => {
-    assert.equal(start.produkte.length, 39);
+    assert.equal(start.produkte.length, 40);
     assert.equal(start.fenster.schluss, abholfenster(jetztLokal(), festeSchliessungen()).schluss);
   });
   await t.test("Tabellen und interne Funktionen sind von außen gesperrt", () => {
@@ -133,6 +133,34 @@ test("Datenbank", { skip }, async t => {
     scheitert(() => ruf("produkt_speichern", sMia, p), /neu an/);
     ruf("produkt_speichern", sTim, { ...p, aktion: false }); assert.equal(artikel("keks").cent, 200);
     ruf("produkt_loeschen", sTim, "keks");
+  });
+  await t.test("Erhältlich ab: vorher nicht abholbar", () => {
+    const p = ruf("start").produkte.find(x => x.id === "kinder-bueno"); assert.equal(p.ab, "2027-01-11");
+    const satz = { id: p.id, name: p.name, cent: 50, kategorie: p.kategorie, bild: p.bild, aktion: true, aktion_cent: null, inhalt: null };
+    const s = ruf("anmelden", "Ab Wann", "8b").token, kauf = () => ruf("bestellen", s, uuid(), [{ id: p.id, menge: 2 }], z.datum, z.pause, 100);
+    ruf("produkt_speichern", sTim, { ...satz, ab: "2099-01-01" }); scheitert(kauf, /erst ab dem 01\.01/);
+    ruf("produkt_speichern", sTim, { ...satz, ab: z.datum }); assert.equal(kauf().summe_cent, 100);
+    sql("delete from shop.bestellungen where name = 'Ab Wann'");
+  });
+  await t.test("Änderungsverlauf: wer, was, rückgängig", () => {
+    const p = ruf("start").produkte.find(x => x.id === "erdnuesse"), jetzt = () => ruf("start").produkte.find(x => x.id === "erdnuesse");
+    const satz = { id: p.id, name: p.name, cent: p.basis, kategorie: p.kategorie, bild: p.bild, aktion: p.aktion, aktion_cent: null, inhalt: null };
+    ruf("produkt_speichern", sTim, satz);
+    const vorher = ruf("verlauf", sTim).length;
+    ruf("produkt_speichern", sTim, { ...satz, cent: 200 }); ruf("produkt_speichern", admin, { ...satz, cent: 250 });
+    ruf("verfuegbar", sTim, p.id, false); ruf("verfuegbar", sTim, p.id, true);
+    const [neu, alt] = ruf("verlauf", sTim);
+    assert.equal(ruf("verlauf", sTim).length, vorher + 2);
+    assert.deepEqual([alt.wer, alt.art, alt.vorher, alt.nachher], ["Tim Team", "geaendert", { cent: 120 }, { cent: 200 }]); assert.equal(neu.wer, "Ada Admin");
+    scheitert(() => ruf("zurueck", sTim, alt.id), /neuere Änderung/);
+    ruf("zurueck", sTim, neu.id); ruf("zurueck", sTim, alt.id); assert.equal(jetzt().cent, 120);
+    // Allergene und Löschen
+    ruf("angaben", sTim, "reiswaffel-schoko", { allergene: ["Milch"], spuren: [], vegan: false, halal: false });
+    ruf("zurueck", sTim, ruf("verlauf", sTim)[0].id); assert.equal(sql("select angaben is null from shop.produkte where id='reiswaffel-schoko'"), "t");
+    ruf("produkt_loeschen", sTim, "reiswaffel-schoko"); ruf("zurueck", sTim, ruf("verlauf", sTim)[0].id);
+    assert.equal(ruf("start").produkte.find(x => x.id === "reiswaffel-schoko").name, "Reiswaffeln Schokolade");
+    scheitert(() => ruf("zurueck", sTim, ruf("verlauf", sTim)[0].id), /nicht zurücknehmen/);
+    scheitert(() => ruf("verlauf", sMia), /neu an/);
   });
   await t.test("Geschenk und Pause", () => {
     const g = x => ruf("bestellen", sMia, uuid(), pos, z.datum, z.pause, 300, x);

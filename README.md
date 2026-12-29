@@ -25,16 +25,23 @@ Schülerinnen und Schüler geben nur Name und Klasse ein. Das wird nicht geprüf
 
 ## Regeln im Shop
 
-- **Allergene:** Für 34 von 36 Artikeln am 29.12.2026 bei Herstellern oder Händlern nachgeschlagen, die Quelle steht in `js/sortiment.js` und im Shop beim Artikel. Das Team vergleicht sie unter „Artikel“ mit der Packung, danach gilt dieser Eintrag. Ohne Angaben steht am Artikel „noch nicht geprüft“, und jeder Filter blendet ihn aus. Bitte nie schätzen.
+- **Allergene:** Für 35 von 37 Artikeln am 29.12.2026 bei Herstellern oder Händlern nachgeschlagen, die Quelle steht in `js/sortiment.js` und im Shop beim Artikel. Das Team vergleicht sie unter „Artikel“ mit der Packung, danach gilt dieser Eintrag. Ohne Angaben steht am Artikel „noch nicht geprüft“, und jeder Filter blendet ihn aus. Bitte nie schätzen.
 - **Abholung:** mit Name und Klasse, es gibt keinen Abholcode.
 - **Verschenken:** ist fertig, aber ausgeblendet. Einschalten mit `VERSCHENKEN: true` in `js/config.js`.
 - **E-Mail:** Das Feld an der Kasse gibt es nur im Testbetrieb und zeigt eine Vorschau. Verschickt wird noch nichts.
 - **Preise:** Aktionen laufen, bis das Team sie beendet. Der Snack der Woche endet von selbst. Der Vergleichspreis einer Snack-Tüte ist die Summe der einzelnen Artikel.
+- **Erhältlich ab:** Artikel mit einem Datum sind vorher schon bestellbar, abholen kann man sie erst ab diesem Tag. Kinder Bueno startet so am 11.01.2027.
 - **Bestand:** Die Zahl trägt das Team von Hand ein, Bestellungen ändern sie nicht. 0 heißt ausverkauft.
 - **Nicht abgeholt:** Ab 2 Bestellungen in 60 Tagen ist der Name 14 Tage gesperrt. Weil Namen nicht geprüft werden, kann das auch Unschuldige treffen. Das Team hebt die Sperre unter „Ausgabe“ auf. Ausgefallene Termine zählen nicht.
 - **Auswertung:** Zählt nur abgeholte Online-Bestellungen. Nach 90 Tagen werden Namen und Nachrichten gelöscht, Artikel, Termin und Preis bleiben.
 
 - **Erklärung:** Bei der ersten Anmeldung zeigen Shop und Teambereich eine kurze Anleitung, später steht sie ganz unten. Nach dem Abmelden erscheint sie wieder, damit an gemeinsamen Laptops auch die nächste Person sie sieht. Wer die Sperre in `js/config.js` ändert, passt auch den Text in `index.html` an.
+
+- **Eigene Bestellungen:** Oben auf den Namen tippen zeigt alle Bestellungen mit ihrem Stand, aber nur auf dem Gerät, auf dem sie aufgegeben wurden, und nur bis zum Abmelden. Weil Namen nicht geprüft werden, könnte sonst jeder fremde Bestellungen lesen.
+- **Packen:** Die Häkchen je Artikel bleiben auf dem Gerät, auf dem gepackt wird. Erst „Gepackt“ sehen alle.
+- **Ausgabe:** Öffnet sich ab 10 Minuten vor der Pause von selbst, wenn es dafür Bestellungen gibt.
+- **Änderungsverlauf:** 90 Tage lang steht unter „Artikel“, „Verlauf“, wer welchen Artikel geändert hat, mit „Rückgängig“. Bestand und „ausverkauft“ sind nicht dabei.
+- **Kurzanleitung:** `anleitung.html`, eine A4-Seite. Ändern sich Pausen oder Packzeiten, dort anpassen.
 
 ## Langsames WLAN und Schullaptops
 
