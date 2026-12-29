@@ -45,27 +45,32 @@ create table shop.produkte (
   sort int not null default 1000
 );
 
+-- Nur Team und Admins haben ein Konto mit Code. Schüler melden sich mit Name und Klasse an.
 create table shop.personen (
   id uuid primary key default gen_random_uuid(),
   name text not null check (length(name) between 1 and 60),
-  klasse text not null check (length(klasse) between 1 and 10),
-  rolle text not null default 'schueler' check (rolle in ('schueler','team','admin')),
+  rolle text not null default 'team' check (rolle in ('team','admin')),
   code_hash text not null,
   fehlversuche int not null default 0,
   gesperrt_bis timestamptz
 );
-create unique index on shop.personen (lower(name), lower(klasse));
+create unique index on shop.personen (lower(name));
 
+-- person_id gesetzt = Team, sonst Schüler mit name und klasse.
+-- Schüler sehen nur Bestellungen ihrer eigenen Sitzung. Wer einen fremden Namen eintippt, sieht also nichts Fremdes.
 create table shop.sitzungen (
-  token_hash bytea primary key,
-  person_id uuid not null references shop.personen on delete cascade,
-  gueltig_bis timestamptz not null
+  id uuid primary key default gen_random_uuid(),
+  token_hash bytea not null unique,
+  person_id uuid references shop.personen on delete cascade,
+  name text, klasse text,
+  gueltig_bis timestamptz not null,
+  check (person_id is not null or (length(name) between 3 and 60 and length(klasse) between 1 and 10))
 );
 
 create table shop.bestellungen (
   id uuid primary key,
   code text not null,
-  person_id uuid references shop.personen on delete set null,
+  sitzung_id uuid references shop.sitzungen on delete set null,
   name text not null, klasse text not null,
   datum date not null, pause int not null references shop.pausen,
   schluss timestamp not null,       -- Ortszeit
@@ -75,7 +80,7 @@ create table shop.bestellungen (
   erstellt timestamptz not null default now(),
   unique (datum, code)
 );
-create index on shop.bestellungen (person_id);
+create index on shop.bestellungen (sitzung_id);
 
 alter table shop.einstellungen enable row level security;
 alter table shop.pausen        enable row level security;
@@ -124,7 +129,7 @@ language sql stable set search_path = '' set jit = off as $$
   where t.start = (select min(start) from treffer) order by t.d, t.von
 $$;
 
-create function shop.person(p_token text, p_rollen text[] default array['schueler','team','admin'])
+create function shop.person(p_token text, p_rollen text[] default array['team','admin'])
 returns shop.personen language plpgsql stable set search_path = '' as $$
 declare r shop.personen;
 begin
@@ -133,6 +138,28 @@ begin
   if r.id is null then raise exception 'Bitte melde dich neu an.' using errcode = 'P0401'; end if;
   if not r.rolle = any(p_rollen) then raise exception 'Dafür fehlt dir die Berechtigung.' using errcode = 'P0403'; end if;
   return r;
+end $$;
+
+create function shop.gast(p_token text) returns shop.sitzungen
+language plpgsql stable set search_path = '' as $$
+declare s shop.sitzungen;
+begin
+  select * into s from shop.sitzungen where person_id is null and gueltig_bis > now()
+    and token_hash = sha256(convert_to(coalesce(p_token,''),'UTF8'));
+  if s.id is null then raise exception 'Bitte melde dich neu an.' using errcode = 'P0401'; end if;
+  return s;
+end $$;
+
+create function shop.neue_sitzung(p_person uuid, p_name text, p_klasse text, p_dauer interval) returns text
+language plpgsql volatile set search_path = '' as $$
+declare t text := encode(extensions.gen_random_bytes(32), 'hex');
+begin
+  -- Aufräumen: abgelaufene Anmeldungen und alte Bestellungen
+  delete from shop.sitzungen where gueltig_bis < now();
+  delete from shop.bestellungen where datum < shop.jetzt()::date - (select loeschen_nach_tagen from shop.einstellungen);
+  insert into shop.sitzungen (token_hash, person_id, name, klasse, gueltig_bis)
+  values (sha256(convert_to(t,'UTF8')), p_person, p_name, p_klasse, now() + p_dauer);
+  return t;
 end $$;
 
 create function shop.zufall(p_zeichen text, p_laenge int) returns text
@@ -156,18 +183,18 @@ begin
   return c;
 end $$;
 
--- Nur im SQL-Editor: select shop.admin_anlegen('Vorname Nachname', 'MSS 2');  → gibt den Code zurück
-create function shop.admin_anlegen(p_name text, p_klasse text) returns text
+-- Nur im SQL-Editor: select shop.admin_anlegen('Vorname Nachname');  → gibt den Code zurück
+create function shop.admin_anlegen(p_name text) returns text
 language plpgsql volatile set search_path = '' as $$
 declare i uuid;
 begin
-  insert into shop.personen (name, klasse, rolle, code_hash) values (p_name, p_klasse, 'admin', '-') returning id into i;
+  insert into shop.personen (name, rolle, code_hash) values (p_name, 'admin', '-') returning id into i;
   return shop.neuer_code(i);
 end $$;
 
 create function shop.als_json(b shop.bestellungen) returns jsonb
 language sql stable set search_path = '' as $$
-  select to_jsonb(b) - 'person_id' - 'schluss' || jsonb_build_object(
+  select to_jsonb(b) - 'sitzung_id' - 'schluss' || jsonb_build_object(
     'schluss', to_char(b.schluss, 'YYYY-MM-DD"T"HH24:MI'),
     'stornierbar', b.status = 'neu' and shop.jetzt() < b.schluss,
     'entfaellt', b.status in ('neu','gepackt') and shop.faellt_aus(b.datum, b.pause))
@@ -189,16 +216,22 @@ language sql stable security definer set search_path = '' as $$
       where s.bis >= shop.jetzt()::date and s.von <= shop.jetzt()::date + 366))
 $$;
 
--- Gibt bei falschen Daten {fehler} zurück statt abzubrechen, damit der Fehlversuch gezählt bleibt.
-create function public.shop_anmelden(p_name text, p_klasse text, p_code text) returns jsonb
+create function public.shop_anmelden(p_name text, p_klasse text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
-declare r shop.personen; t text;
+declare n text := regexp_replace(trim(coalesce(p_name,'')), '\s+', ' ', 'g'); k text := trim(coalesce(p_klasse,''));
 begin
-  select * into r from shop.personen
-   where lower(name) = lower(regexp_replace(trim(p_name), '\s+', ' ', 'g')) and lower(klasse) = lower(trim(p_klasse)) for update;
-  if r.id is null then
-    return jsonb_build_object('fehler', 'Name, Klasse oder Code stimmen nicht.');
-  end if;
+  if n !~ '\S \S' or length(n) > 60 then return jsonb_build_object('fehler', 'Bitte gib deinen Vor- und Nachnamen ein.'); end if;
+  if length(k) not between 1 and 10 then return jsonb_build_object('fehler', 'Bitte wähle deine Klasse.'); end if;
+  return jsonb_build_object('token', shop.neue_sitzung(null, n, k, interval '30 days'), 'name', n, 'klasse', k);
+end $$;
+
+-- Gibt bei falschen Daten {fehler} zurück statt abzubrechen, damit der Fehlversuch gezählt bleibt.
+create function public.shop_team_anmelden(p_name text, p_code text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare r shop.personen;
+begin
+  select * into r from shop.personen where lower(name) = lower(regexp_replace(trim(p_name), '\s+', ' ', 'g')) for update;
+  if r.id is null then return jsonb_build_object('fehler', 'Name oder Code stimmen nicht.'); end if;
   if r.gesperrt_bis > now() then
     return jsonb_build_object('fehler', 'Zu viele Fehlversuche. Versuch es in 15 Minuten noch einmal.');
   end if;
@@ -206,16 +239,10 @@ begin
     update shop.personen set
       fehlversuche = case when r.fehlversuche >= 4 then 0 else r.fehlversuche + 1 end,
       gesperrt_bis = case when r.fehlversuche >= 4 then now() + interval '15 minutes' end where id = r.id;
-    return jsonb_build_object('fehler', 'Name, Klasse oder Code stimmen nicht.');
+    return jsonb_build_object('fehler', 'Name oder Code stimmen nicht.');
   end if;
   update shop.personen set fehlversuche = 0, gesperrt_bis = null where id = r.id;
-  -- Aufräumen: abgelaufene Anmeldungen und alte Bestellungen
-  delete from shop.sitzungen where gueltig_bis < now();
-  delete from shop.bestellungen where datum < shop.jetzt()::date - (select loeschen_nach_tagen from shop.einstellungen);
-  t := encode(extensions.gen_random_bytes(32), 'hex');
-  insert into shop.sitzungen values (sha256(convert_to(t,'UTF8')), r.id,
-    now() + case when r.rolle = 'schueler' then interval '30 days' else interval '7 days' end);
-  return jsonb_build_object('token', t, 'name', r.name, 'klasse', r.klasse, 'rolle', r.rolle);
+  return jsonb_build_object('token', shop.neue_sitzung(r.id, null, null, interval '7 days'), 'name', r.name, 'rolle', r.rolle);
 end $$;
 
 create function public.shop_abmelden(p_token text) returns void
@@ -225,14 +252,14 @@ $$;
 
 create function public.shop_bestellen(p_token text, p_id uuid, p_positionen jsonb, p_datum date, p_pause int, p_summe int)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
-declare r shop.personen; e shop.einstellungen; b shop.bestellungen; pos jsonb; s int; f record; anzahl int;
+declare r shop.sitzungen; e shop.einstellungen; b shop.bestellungen; pos jsonb; s int; f record; anzahl int;
 begin
-  r := shop.person(p_token);
-  perform 1 from shop.personen where id = r.id for update;   -- eine Bestellung pro Person nach der anderen
+  r := shop.gast(p_token);
+  perform 1 from shop.sitzungen where id = r.id for update;   -- eine Bestellung nach der anderen
   -- Doppelt gesendet (z. B. schlechtes Netz)? Dann die vorhandene Bestellung zurückgeben.
   select * into b from shop.bestellungen where id = p_id;
   if b.id is not null then
-    if b.person_id is distinct from r.id then raise exception 'Ungültige Bestellung.'; end if;
+    if b.sitzung_id is distinct from r.id then raise exception 'Ungültige Bestellung.'; end if;
     return shop.als_json(b);
   end if;
   select * into e from shop.einstellungen;
@@ -250,14 +277,14 @@ begin
   if s <> p_summe then raise exception 'Ein Preis hat sich geändert. Bitte prüfe deinen Warenkorb.'; end if;
   if s < e.min_cent then raise exception 'Der Mindestbestellwert ist nicht erreicht.'; end if;
   if s > e.max_cent then raise exception 'Der Höchstbestellwert ist überschritten.'; end if;
-  if (select count(*) from shop.bestellungen where person_id = r.id and status = 'neu') >= 5 then
-    raise exception 'Du hast schon 5 offene Bestellungen.'; end if;
+  if (select count(*) from shop.bestellungen where lower(name) = lower(r.name) and lower(klasse) = lower(r.klasse) and status = 'neu') >= 5 then
+    raise exception 'Unter diesem Namen gibt es schon 5 offene Bestellungen.'; end if;
   select * into f from shop.abholfenster(shop.jetzt()) a where a.datum = p_datum and a.pause = p_pause;
   if f.datum is null then
     raise exception 'Diese Abholzeit ist nicht mehr wählbar. Bitte such dir eine neue aus.' using errcode = 'P0409'; end if;
   loop
     begin
-      insert into shop.bestellungen (id, code, person_id, name, klasse, datum, pause, schluss, positionen, summe_cent)
+      insert into shop.bestellungen (id, code, sitzung_id, name, klasse, datum, pause, schluss, positionen, summe_cent)
       values (p_id, shop.zufall('ACDEFHJKMNPRTUVWXY34679', 4), r.id, r.name, r.klasse, p_datum, p_pause, f.schluss, pos, s)
       returning * into b;
       exit;
@@ -270,20 +297,20 @@ end $$;
 
 create function public.shop_meine(p_token text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare r shop.personen;
+declare r shop.sitzungen;
 begin
-  r := shop.person(p_token);
+  r := shop.gast(p_token);
   return (select coalesce(jsonb_agg(shop.als_json(b) order by b.erstellt desc), '[]')
-    from (select * from shop.bestellungen where person_id = r.id order by erstellt desc limit 10) b);
+    from (select * from shop.bestellungen where sitzung_id = r.id order by erstellt desc limit 10) b);
 end $$;
 
 create function public.shop_stornieren(p_token text, p_id uuid) returns void
 language plpgsql volatile security definer set search_path = '' as $$
-declare r shop.personen;
+declare r shop.sitzungen;
 begin
-  r := shop.person(p_token);
+  r := shop.gast(p_token);
   update shop.bestellungen set status = 'storniert'
-   where id = p_id and person_id = r.id and status = 'neu' and shop.jetzt() < schluss;
+   where id = p_id and sitzung_id = r.id and status = 'neu' and shop.jetzt() < schluss;
   if not found then raise exception 'Die Bestellung lässt sich nicht mehr stornieren.'; end if;
 end $$;
 
@@ -339,25 +366,20 @@ language plpgsql stable security definer set search_path = '' as $$
 declare r shop.personen;
 begin
   r := shop.person(p_token, array['admin']);
-  return (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'klasse', klasse, 'rolle', rolle, 'ich', id = r.id)
-    order by klasse, name), '[]') from shop.personen);
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'rolle', rolle, 'ich', id = r.id)
+    order by name), '[]') from shop.personen);
 end $$;
 
--- Antwort enthält die neuen Codes im Klartext. Sie sind nur dieses eine Mal sichtbar.
-create function public.shop_personen_anlegen(p_token text, p_liste jsonb) returns jsonb
+-- Gibt den neuen Code im Klartext zurück. Er ist nur dieses eine Mal sichtbar.
+create function public.shop_person_anlegen(p_token text, p_name text) returns text
 language plpgsql volatile security definer set search_path = '' as $$
-declare x record; i uuid; neu jsonb := '[]'; doppelt int := 0;
+declare i uuid;
 begin
   perform shop.person(p_token, array['admin']);
-  if jsonb_array_length(p_liste) > 200 then raise exception 'Bitte höchstens 200 Personen auf einmal.'; end if;
-  for x in select regexp_replace(trim(name), '\s+', ' ', 'g') as name, trim(klasse) as klasse
-             from jsonb_to_recordset(p_liste) t(name text, klasse text) loop
-    insert into shop.personen (name, klasse, code_hash) values (x.name, x.klasse, '-')
-      on conflict do nothing returning id into i;
-    if i is null then doppelt := doppelt + 1;
-    else neu := neu || jsonb_build_object('name', x.name, 'klasse', x.klasse, 'code', shop.neuer_code(i)); end if;
-  end loop;
-  return jsonb_build_object('neu', neu, 'doppelt', doppelt);
+  insert into shop.personen (name, code_hash) values (regexp_replace(trim(p_name), '\s+', ' ', 'g'), '-')
+    on conflict do nothing returning id into i;
+  if i is null then raise exception 'Diesen Namen gibt es im Team schon.'; end if;
+  return shop.neuer_code(i);
 end $$;
 
 create function shop.andere_person(p_token text, p_id uuid) returns void

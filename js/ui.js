@@ -51,12 +51,11 @@ export async function mitKnopf(knopf, aktion) {
 export function kopf() {
   const s = sitzung.lesen();
   $("who").classList.toggle("hidden", !s);
-  if (s) $("whoTxt").textContent = `${s.name} (${s.klasse})`;
-  $("teamlink")?.classList.toggle("hidden", !s || s.rolle === "schueler");
+  if (s) $("whoTxt").textContent = s.klasse ? `${s.name} (${s.klasse})` : s.name;
   $("test").classList.toggle("hidden", !TESTBETRIEB);
 }
 export async function abmelden() {
   await ruf("abmelden").catch(() => {});
   sitzung.setzen(null);
-  location.href = "index.html";
+  location.reload();
 }

@@ -19,13 +19,11 @@ test("Datenbank", { skip }, async t => {
     for f in select p.oid::regprocedure from pg_proc p where proname like 'shop\\_%' loop execute 'drop function '||f; end loop;
     if not exists (select 1 from pg_roles where rolname='anon') then create role anon; create role authenticated; end if; end $$`);
   roh("-1", "-f", "supabase/schema.sql", "-f", "supabase/seed.sql");
-  const code = sql("select shop.admin_anlegen('Ada Admin','MSS 2')");
-  const admin = ruf("anmelden", " ada  ADMIN", "mss 2", code).token;
-  const neu = ruf("personen_anlegen", admin, [{ name: "Mia Muster", klasse: "8b" }, { name: "Tim Team", klasse: "9a" }, { name: "Mia Muster", klasse: "8B" }]);
-  const [mia, tim] = neu.neu;
+  const code = sql("select shop.admin_anlegen('Ada Admin')");
+  const admin = ruf("team_anmelden", " ada  ADMIN", code).token;
+  const timCode = String(ruf("person_anlegen", admin, "Tim Team")).padStart(5, "0");
   const id = n => ruf("personen", admin).find(p => p.name === n).id;
-  ruf("rolle", admin, id("Tim Team"), "team");
-  const sMia = ruf("anmelden", mia.name, mia.klasse, mia.code).token, sTim = ruf("anmelden", tim.name, tim.klasse, tim.code).token;
+  const sMia = ruf("anmelden", "  Mia   Muster ", "8b").token, sTim = ruf("team_anmelden", "Tim Team", timCode).token;
 
   await t.test("Abholfenster in SQL gleich wie in JavaScript", () => {
     const zeiten = [];
@@ -49,7 +47,7 @@ test("Datenbank", { skip }, async t => {
     assert.equal(start.fenster.schluss, abholfenster(jetztLokal(), festeSchliessungen()).schluss);
   });
   await t.test("Tabellen und interne Funktionen sind von außen gesperrt", () => {
-    for (const q of ["select * from shop.bestellungen", "select * from shop.personen", "select shop.admin_anlegen('x','y')"])
+    for (const q of ["select * from shop.bestellungen", "select * from shop.personen", "select shop.admin_anlegen('x')"])
       scheitert(() => sql(`set role anon; ${q}`), /permission denied/);
   });
   await t.test("Bestellen, doppelt senden, prüfen", () => {
@@ -57,7 +55,12 @@ test("Datenbank", { skip }, async t => {
     assert.equal(b.summe_cent, 300); assert.match(b.code, /^[A-Z0-9]{4}$/); assert.equal(b.stornierbar, true);
     assert.equal(ruf("bestellen", sMia, n, pos, z.datum, z.pause, 300).code, b.code);
     assert.equal(ruf("meine", sMia).length, 1);
-    scheitert(() => ruf("bestellen", sTim, n, pos, z.datum, z.pause, 300), /Ungültige/);
+    // Gleicher Name auf anderem Gerät: sieht nichts und kann nichts stornieren
+    const fremd = ruf("anmelden", "Mia Muster", "8b").token;
+    assert.equal(ruf("meine", fremd).length, 0);
+    scheitert(() => ruf("stornieren", fremd, n), /nicht mehr/);
+    scheitert(() => ruf("bestellen", fremd, n, pos, z.datum, z.pause, 300), /Ungültige/);
+    scheitert(() => ruf("bestellen", sTim, uuid(), pos, z.datum, z.pause, 300), /neu an/);
     scheitert(() => ruf("bestellen", sMia, uuid(), pos, z.datum, z.pause, 100), /Preis/);
     scheitert(() => ruf("bestellen", sMia, uuid(), pos, "2026-12-25", 1, 300), /Abholzeit/);
     scheitert(() => ruf("bestellen", sMia, uuid(), [{ id: "mm-peanut", menge: -2 }], z.datum, z.pause, -300), /verfügbar/);
@@ -69,7 +72,8 @@ test("Datenbank", { skip }, async t => {
     ruf("verfuegbar", sTim, "mm-peanut", true);
   });
   await t.test("Rollen", () => {
-    scheitert(() => ruf("team", sMia), /Berechtigung/);
+    scheitert(() => ruf("team", sMia), /neu an/);
+    scheitert(() => ruf("personen", sMia), /neu an/);
     scheitert(() => ruf("personen", sTim), /Berechtigung/);
     scheitert(() => ruf("person_loeschen", admin, id("Ada Admin")), /eigenen Konto/);
     const b = ruf("team", sTim)[0];
@@ -83,13 +87,14 @@ test("Datenbank", { skip }, async t => {
     assert.equal(ruf("team", sTim).length, 0);
     scheitert(() => ruf("status", sTim, b.id, "gepackt"), /storniert/);
   });
-  await t.test("Anmeldung: doppelte Person, Sperre nach 5 Fehlversuchen, neuer Code", () => {
-    assert.equal(neu.doppelt, 1); assert.match(mia.code, /^\d{5}$/);
-    const falsch = mia.code === "00000" ? "00001" : "00000";
-    for (let i = 0; i < 5; i++) assert.match(ruf("anmelden", mia.name, mia.klasse, falsch).fehler, /stimmen nicht/);
-    assert.match(ruf("anmelden", mia.name, mia.klasse, mia.code).fehler, /15 Minuten/);
-    const c = ruf("code_neu", admin, id("Mia Muster"));
-    assert.ok(ruf("anmelden", mia.name, mia.klasse, String(c).padStart(5, "0")).token);
-    scheitert(() => ruf("meine", sMia), /neu an/);
+  await t.test("Anmeldung: Name prüfen, Team-Code mit Sperre nach 5 Fehlversuchen", () => {
+    assert.match(ruf("anmelden", "Mia", "8b").fehler, /Nachnamen/); assert.match(ruf("anmelden", "Mia Muster", "").fehler, /Klasse/);
+    scheitert(() => ruf("person_anlegen", admin, "tim team"), /schon/);
+    const falsch = timCode === "00000" ? "00001" : "00000";
+    for (let i = 0; i < 5; i++) assert.match(ruf("team_anmelden", "Tim Team", falsch).fehler, /stimmen nicht/);
+    assert.match(ruf("team_anmelden", "Tim Team", timCode).fehler, /15 Minuten/);
+    const c = ruf("code_neu", admin, id("Tim Team"));
+    assert.ok(ruf("team_anmelden", "Tim Team", String(c).padStart(5, "0")).token);
+    scheitert(() => ruf("team", sTim), /neu an/);
   });
 });

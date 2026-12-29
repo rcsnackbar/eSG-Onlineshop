@@ -1,14 +1,14 @@
-import { CONFIG } from "./config.js";
+import { TESTBETRIEB } from "./config.js";
 import { jetztLokal, KALENDER_BIS, PAUSEN, plusTage } from "./kalender.js";
 import { KATEGORIEN } from "./sortiment.js";
 import { ruf, sitzung } from "./daten.js";
 import { $, abmelden, artikel, datumVoll, esc, eur, frage, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, zeitpunkt, zeitraum } from "./ui.js";
 
 const ich = sitzung.lesen(), admin = ich?.rolle === "admin";
-const REITER = [["packen", "Packen"], ["ausgabe", "Ausgabe"], ["sortiment", "Sortiment"], ...(admin ? [["kalender", "Freie Tage"], ["personen", "Personen"]] : [])];
+const REITER = [["packen", "Packen"], ["ausgabe", "Ausgabe"], ["sortiment", "Sortiment"], ...(admin ? [["kalender", "Freie Tage"], ["personen", "Team"]] : [])];
 const OFFEN = ["neu", "gepackt"], TEXT = { neu: "Neu", gepackt: "Gepackt", abgeholt: "Abgeholt", nicht_abgeholt: "Nicht abgeholt" };
 let reiter = REITER.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : "packen";
-let best = [], start = null, personen = [], bekannt = null, suche = "", neueCodes = [], bearbeiten = null;
+let best = [], start = null, personen = [], bekannt = null, neueCodes = [], bearbeiten = null;
 let pause = null;   // laufende Ausgabe {k, beendet}, übersteht ein Neuladen
 try { pause = JSON.parse(localStorage.getItem("rc-snackbar-pause")); } catch { /* egal */ }
 const merkePause = p => { pause = p; try { p ? localStorage.setItem("rc-snackbar-pause", JSON.stringify(p)) : localStorage.removeItem("rc-snackbar-pause"); } catch { /* egal */ } };
@@ -97,16 +97,14 @@ const ANSICHT = {
       <div class="card"><h2>Ferien und Feiertage in Rheinland-Pfalz</h2><p class="klein-text" style="margin-bottom:12px">Automatisch berücksichtigt, die nächsten 12 Monate.</p>${fest.map(zeile).join("")}</div>`;
   },
   personen() {
-    const q = suche.toLowerCase(), l = personen.filter(p => `${p.name} ${p.klasse}`.toLowerCase().includes(q));
-    return (neueCodes.length ? `<div class="hinweis"><b>Neue Codes. Sie sind nur jetzt sichtbar.</b> Druck oder kopiere sie und gib sie weiter.
-        ${neueCodes.map(c => `<div class="row" style="margin:6px 0 0"><span>${esc(c.name)} (${esc(c.klasse)})</span><b style="letter-spacing:.1em">${esc(c.code)}</b></div>`).join("")}
+    return (neueCodes.length ? `<div class="hinweis"><b>Neue Codes. Sie sind nur jetzt sichtbar.</b> Kopiere sie und gib sie weiter.
+        ${neueCodes.map(c => `<div class="row" style="margin:6px 0 0"><span>${esc(c.name)}</span><b style="letter-spacing:.1em">${esc(c.code)}</b></div>`).join("")}
         <div class="akt" style="margin-top:12px"><button class="btn klein" id="c-kop">Liste kopieren</button><button class="btn klein ghost" id="c-weg">Erledigt, ausblenden</button></div></div>` : "") +
-      `<div class="card kein-druck"><h2>Personen hinzufügen</h2><form id="f-pers" novalidate><label for="pl">Eine Person pro Zeile: Name; Klasse</label>
-        <textarea id="pl" rows="4" placeholder="Max Mustermann; 7a&#10;Erika Beispiel; MSS 1"></textarea><button class="btn">Hinzufügen und Codes erzeugen</button><p class="fehler" id="e-pers" role="alert"></p></form></div>
-      <div class="card kein-druck"><h2>${personen.length} Personen</h2><input id="suche" type="search" placeholder="Name oder Klasse suchen" aria-label="Personen suchen" value="${esc(suche)}">
-        <div>${l.map(p => `<div class="pz" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(p.name)}</b> (${esc(p.klasse)})${p.ich ? ' <span class="st">Du</span>' : ""}</div>
-        ${p.ich ? "<span>Admin</span>" : `<div class="akt"><select data-rolle="${p.id}" aria-label="Rolle von ${esc(p.name)}">${[["schueler", "Schüler"], ["team", "Team"], ["admin", "Admin"]].map(([r, t]) => `<option value="${r}" ${r === p.rolle ? "selected" : ""}>${t}</option>`).join("")}</select>
-          <button class="btn klein ghost" data-neu="${p.id}">Neuer Code</button><button class="btn klein ghost" data-pweg="${p.id}">Entfernen</button></div>`}</div>`).join("") || '<p class="klein-text">Niemand gefunden.</p>'}</div></div>`;
+      `<div class="card"><h2>Teammitglied hinzufügen</h2><p class="klein-text" style="margin-bottom:14px">Nur wer hier steht, kommt mit Name und Code in den Teambereich. Schüler brauchen kein Konto.</p>
+        <form id="f-pers" novalidate><label for="pn">Name</label><input id="pn" maxlength="60" autocomplete="off"><button class="btn">Hinzufügen und Code erzeugen</button><p class="fehler" id="e-pers" role="alert"></p></form></div>
+      <div class="card"><h2>Team</h2>${personen.map(p => `<div class="pz" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(p.name)}</b>${p.ich ? ' <span class="st">Du</span>' : ""}</div>
+        ${p.ich ? "<span>Admin</span>" : `<div class="akt"><select data-rolle="${p.id}" aria-label="Rolle von ${esc(p.name)}">${[["team", "Team"], ["admin", "Admin"]].map(([r, t]) => `<option value="${r}" ${r === p.rolle ? "selected" : ""}>${t}</option>`).join("")}</select>
+          <button class="btn klein ghost" data-neu="${p.id}">Neuer Code</button><button class="btn klein ghost" data-pweg="${p.id}">Entfernen</button></div>`}</div>`).join("")}</div>`;
   },
 };
 function laufend() {
@@ -153,17 +151,13 @@ $("main").addEventListener("click", async e => {
   else if (d.neu) { const p = person(d.neu); if (await frage(`Neuen Code für ${p.name} erzeugen? Der alte gilt dann nicht mehr.`, "Neuen Code erzeugen")) aktion(t, async () => { neueCodes = [{ ...p, code: await ruf("code_neu", { p_id: p.id }) }, ...neueCodes]; }).then(() => scrollTo(0, 0)); }
   else if (d.pweg) { if (await frage(`${person(d.pweg).name} entfernen?`, "Entfernen")) aktion(t, () => ruf("person_loeschen", { p_id: d.pweg }), "Entfernt."); }
   else if (t.id === "c-weg") { neueCodes = []; zeichne(); }
-  else if (t.id === "c-kop") kopiere(neueCodes.map(c => `${c.name}; ${c.klasse}; ${c.code}`).join("\n"));
+  else if (t.id === "c-kop") kopiere(neueCodes.map(c => `${c.name}: ${c.code}`).join("\n"));
 });
 $("main").addEventListener("change", async e => {
   const id = e.target.dataset.rolle; if (!id) return;
   const name = personen.find(p => p.id === id).name, rolle = e.target.value;
   if (rolle === "admin" && !await frage(`${name} zum Admin machen? Admins können alles ändern.`, "Zum Admin machen")) return zeichne();
   aktion(e.target, () => ruf("rolle", { p_id: id, p_rolle: rolle }), `Rolle von ${name} geändert.`).then(ok => ok || zeichne());
-});
-$("main").addEventListener("input", e => {
-  if (e.target.id !== "suche") return;
-  suche = e.target.value; const pos = e.target.selectionStart; zeichne(); $("suche").focus(); $("suche").setSelectionRange(pos, pos);
 });
 $("main").addEventListener("submit", e => {
   e.preventDefault();
@@ -186,30 +180,39 @@ $("main").addEventListener("submit", e => {
       .then(ok => ok && meldung(n ? `Eingetragen. Achtung: ${n} offene Bestellung${n > 1 ? "en fallen" : " fällt"} auf diesen Termin.` : "Eingetragen."));
   }
   if (e.target.id === "f-pers") {
-    const p_liste = [], schlecht = [];
-    for (const z of v("pl").split("\n").map(x => x.trim()).filter(Boolean)) {
-      const [name, k] = z.split(/[;\t]/).map(x => x?.trim().replace(/\s+/g, " ")), klasse = CONFIG.KLASSEN.find(x => x.toLowerCase() === k?.toLowerCase());
-      name && name.length <= 60 && klasse ? p_liste.push({ name, klasse }) : schlecht.push(z);
-    }
-    if (schlecht.length || !p_liste.length) return fehler("e-pers", schlecht.length ? `Bitte prüfen: „${schlecht[0]}“. Format ist Name; Klasse, erlaubt sind ${CONFIG.KLASSEN.join(", ")}.` : "Bitte mindestens eine Person eintragen.");
-    let r;
-    aktion(e.submitter, async () => { r = await ruf("personen_anlegen", { p_liste }); neueCodes = [...r.neu, ...neueCodes]; })
-      .then(ok => { if (ok) { scrollTo(0, 0); meldung(`${r.neu.length} hinzugefügt${r.doppelt ? `, ${r.doppelt} gab es schon` : ""}.`); } });
+    const name = v("pn");
+    if (!name) return fehler("e-pers", "Bitte einen Namen eintragen.");
+    aktion(e.submitter, async () => { neueCodes = [{ name, code: await ruf("person_anlegen", { p_name: name }) }, ...neueCodes]; }, "Hinzugefügt.").then(ok => ok && scrollTo(0, 0));
+  }
+  if (e.target.id === "f-login") {
+    if (!v("tn") || !v("tc")) return fehler("e-login", "Bitte gib Name und Code ein.");
+    fehler("e-login", "");
+    mitKnopf(e.submitter, async () => {
+      const r = await ruf("team_anmelden", { p_name: v("tn"), p_code: v("tc") });
+      if (r.fehler) return fehler("e-login", r.fehler);
+      sitzung.setzen(r); location.reload();
+    });
   }
 });
 $("logout").onclick = abmelden;
 
 /* ---------- Start ---------- */
 kopf();
-const raus = t => { $("reiter").innerHTML = ""; $("main").innerHTML = `<div class="card login"><h2>${t}</h2><a class="btn" style="text-decoration:none;display:inline-block" href="index.html">Zum Shop</a></div>`; };
+function login(text = "") {
+  $("reiter").innerHTML = "";
+  $("main").innerHTML = `<div class="login"><div class="card"><h2 style="text-align:center">Anmelden fürs Team</h2><form id="f-login" novalidate>
+    <label for="tn">Name</label><input id="tn" autocomplete="username"><label for="tc">Code</label><input id="tc" type="password" inputmode="numeric" maxlength="5" autocomplete="current-password">
+    <button class="btn voll">Anmelden</button><p class="fehler" id="e-login" role="alert">${esc(text)}</p>
+    <p class="klein-text"><a href="index.html">Zurück zum Shop</a></p>
+    ${TESTBETRIEB ? '<p class="klein-text" style="margin-top:12px"><b>Testkonten:</b> „Verwaltung“ mit Code 2000 (Team) und „Admin“ mit Code 1000 (Admin).</p>' : ""}</form></div></div>`;
+}
 async function los() {
-  if (!ich) return raus("Bitte melde dich zuerst im Shop an.");
-  if (ich.rolle === "schueler") return raus("Dieser Bereich ist nur für das Team.");
+  if (!ich) return login();
   try { await laden(); zeichne(); }
   catch (e) {
     if (!e.code) console.error(e);
-    if (e.code === "P0401" || e.code === "P0403") { sitzung.setzen(null); kopf(); return raus("Bitte melde dich neu an."); }
-    return raus(e.code ? esc(e.message) : "Der Teambereich konnte nicht geladen werden.");
+    if (e.code === "P0401" || e.code === "P0403") { sitzung.setzen(null); kopf(); return login("Bitte melde dich neu an."); }
+    return login(e.code ? e.message : "Der Teambereich konnte nicht geladen werden.");
   }
   // Alle 20 Sekunden nachsehen, aber niemandem das Formular unter den Fingern neu zeichnen
   setInterval(async () => {

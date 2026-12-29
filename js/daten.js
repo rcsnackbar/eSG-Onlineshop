@@ -1,7 +1,8 @@
 /* Zugriff auf die Daten: im Betrieb die Datenbank (supabase/schema.sql), sonst der Testbetrieb. */
 import { CONFIG, TESTBETRIEB } from "./config.js";
 
-const SCHLUESSEL = "rc-snackbar-sitzung";
+// Shop und Teambereich haben getrennte Anmeldungen (<html data-bereich="team">)
+const SCHLUESSEL = document.documentElement.dataset.bereich === "team" ? "rc-snackbar-team" : "rc-snackbar-sitzung";
 export const sitzung = {
   lesen() { try { return JSON.parse(localStorage.getItem(SCHLUESSEL)); } catch { return null; } },
   setzen(s) { try { s ? localStorage.setItem(SCHLUESSEL, JSON.stringify(s)) : localStorage.removeItem(SCHLUESSEL); } catch { /* privater Modus */ } },
@@ -36,7 +37,7 @@ async function datenbank(name, args) {
 let demo;
 /* ruf("bestellen", {p_id: …}) → Funktion public.shop_bestellen. Das Token kommt automatisch dazu. */
 export async function ruf(name, args = {}) {
-  const offen = name === "start" || name === "anmelden";
+  const offen = ["start", "anmelden", "team_anmelden"].includes(name);
   const alle = offen ? args : { p_token: sitzung.lesen()?.token ?? "", ...args };
   if (!TESTBETRIEB) return datenbank(name, alle);
   demo ??= await import("./demo.js");

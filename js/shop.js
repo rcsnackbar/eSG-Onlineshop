@@ -156,12 +156,11 @@ $("pdf").onclick = e => mitKnopf(e.currentTarget, () => belegPdf(letzte));
 $("nochmal").onclick = betreten;
 
 /* ---------- Anmelden ---------- */
-[...(TESTBETRIEB ? ["Test"] : []), ...CONFIG.KLASSEN].forEach(k => $("kl").add(new Option(k, k)));
-$("testkonten").classList.toggle("hidden", !TESTBETRIEB);
+CONFIG.KLASSEN.forEach(k => $("kl").add(new Option(k, k)));
 $("f-login").addEventListener("submit", async e => {
   e.preventDefault();
-  const err = $("e-login"), a = { p_name: $("nm").value, p_klasse: $("kl").value, p_code: $("cd").value };
-  if (!a.p_name.trim() || !a.p_klasse || !a.p_code.trim()) return err.textContent = "Bitte fülle alle drei Felder aus.";
+  const err = $("e-login"), a = { p_name: $("nm").value, p_klasse: $("kl").value };
+  if (!a.p_name.trim() || !a.p_klasse) return err.textContent = "Bitte gib deinen Namen ein und wähle deine Klasse.";
   err.textContent = "";
   await mitKnopf(e.submitter, async () => {
     const r = await ruf("anmelden", a);
@@ -170,7 +169,10 @@ $("f-login").addEventListener("submit", async e => {
     await betreten();
   });
 });
-$("logout").onclick = abmelden;
+$("logout").onclick = async () => {
+  // Bestellungen hängen an dieser Anmeldung, nach dem Abmelden sind sie hier nicht mehr abrufbar
+  if (!$("meine").children.length || await frage("Abmelden? Deine Bestellungen bleiben gültig, du siehst sie hier aber nicht mehr. Merk dir den Abholcode.", "Abmelden")) abmelden();
+};
 $("agbAuf").onclick = () => $("agb").showModal();
 $("agbZu").onclick = () => $("agb").close();
 

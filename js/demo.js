@@ -5,7 +5,7 @@ import { SORTIMENT } from "./sortiment.js";
 import { abholfenster, faelltAus, festeSchliessungen, jetztLokal, plusTage } from "./kalender.js";
 import { Fehler } from "./daten.js";
 
-const ORT = "rc-snackbar-testdaten-v1";
+const ORT = "rc-snackbar-testdaten-v2";
 const norm = s => String(s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const zufall = (zeichen, n) => Array.from(crypto.getRandomValues(new Uint32Array(n)), x => zeichen[x % zeichen.length]).join("");
 const nr = () => crypto.randomUUID();
@@ -13,9 +13,10 @@ const nr = () => crypto.randomUUID();
 const leer = () => ({
   produkte: SORTIMENT.map(p => ({ ...p })),
   schliessungen: festeSchliessungen().map(s => ({ id: nr(), ...s })),
-  personen: [["Admin", "1000", "admin"], ["Verwaltung", "2000", "team"], ["Test", "3000", "schueler"]]
-    .map(([name, code, rolle]) => ({ id: nr(), name, klasse: "Test", code, rolle })),
-  sitzungen: {}, bestellungen: [],
+  personen: [["Admin", "1000", "admin"], ["Verwaltung", "2000", "team"]]
+    .map(([name, code, rolle]) => ({ id: nr(), name, code, rolle })),
+  sitzungen: {},   // Token → {person} für das Team, {name, klasse} für Schüler
+  bestellungen: [],
 });
 let speicher = null;
 function laden() {
@@ -24,23 +25,28 @@ function laden() {
 }
 const sichern = () => { try { localStorage.setItem(ORT, JSON.stringify(speicher)); } catch { /* privater Modus */ } };
 
-function person(d, token, rollen = ["schueler", "team", "admin"]) {
-  const p = d.personen.find(x => x.id === d.sitzungen[token]);
+function person(d, token, rollen = ["team", "admin"]) {
+  const p = d.personen.find(x => x.id === d.sitzungen[token]?.person);
   if (!p) throw new Fehler("Bitte melde dich neu an.", "P0401");
   if (!rollen.includes(p.rolle)) throw new Fehler("Dafür fehlt dir die Berechtigung.", "P0403");
   return p;
+}
+function gast(d, token) {
+  const s = d.sitzungen[token];
+  if (!s?.name) throw new Fehler("Bitte melde dich neu an.", "P0401");
+  return s;
 }
 const TEAM = ["team", "admin"], ADMIN = ["admin"];
 function anderePerson(d, token, id) {
   if (person(d, token, ADMIN).id === id) throw new Fehler("Das geht nicht mit dem eigenen Konto.", "P0001");
   return d.personen.find(p => p.id === id);
 }
-const aussen = (d, { person_id, ...b }) => ({
+const aussen = (d, { token, ...b }) => ({
   ...b,
   stornierbar: b.status === "neu" && jetztLokal() < b.schluss,
   entfaellt: ["neu", "gepackt"].includes(b.status) && !!faelltAus(b.datum, b.pause, d.schliessungen),
 });
-const abmelden = (d, id) => { for (const t in d.sitzungen) if (d.sitzungen[t] === id) delete d.sitzungen[t]; };
+const abmelden = (d, id) => { for (const t in d.sitzungen) if (d.sitzungen[t].person === id) delete d.sitzungen[t]; };
 
 const FUNKTIONEN = {
   start(d) {
@@ -51,15 +57,23 @@ const FUNKTIONEN = {
     };
   },
   anmelden(d, a) {
-    const p = d.personen.find(x => norm(x.name) === norm(a.p_name) && norm(x.klasse) === norm(a.p_klasse) && x.code === a.p_code.trim());
-    if (!p) return { fehler: "Name, Klasse oder Code stimmen nicht." };
+    const name = a.p_name.trim().replace(/\s+/g, " "), klasse = a.p_klasse.trim();
+    if (!/\S \S/.test(name) || name.length > 60) return { fehler: "Bitte gib deinen Vor- und Nachnamen ein." };
+    if (!klasse) return { fehler: "Bitte wähle deine Klasse." };
     const token = nr();
-    d.sitzungen[token] = p.id;
-    return { token, name: p.name, klasse: p.klasse, rolle: p.rolle };
+    d.sitzungen[token] = { name, klasse };
+    return { token, name, klasse };
+  },
+  team_anmelden(d, a) {
+    const p = d.personen.find(x => norm(x.name) === norm(a.p_name) && x.code === a.p_code.trim());
+    if (!p) return { fehler: "Name oder Code stimmen nicht." };
+    const token = nr();
+    d.sitzungen[token] = { person: p.id };
+    return { token, name: p.name, rolle: p.rolle };
   },
   abmelden(d, a) { delete d.sitzungen[a.p_token]; },
   bestellen(d, a) {
-    const p = person(d, a.p_token), da = d.bestellungen.find(b => b.id === a.p_id);
+    const p = gast(d, a.p_token), da = d.bestellungen.find(b => b.id === a.p_id);
     if (da) return aussen(d, da);
     const positionen = a.p_positionen.map(x => {
       const pr = d.produkte.find(y => y.id === x.id && y.verfuegbar);
@@ -70,22 +84,23 @@ const FUNKTIONEN = {
     if (summe_cent !== a.p_summe) throw new Fehler("Ein Preis hat sich geändert. Bitte prüfe deinen Warenkorb.", "P0001");
     if (summe_cent < CONFIG.MIN_CENT) throw new Fehler("Der Mindestbestellwert ist nicht erreicht.", "P0001");
     if (summe_cent > CONFIG.MAX_CENT) throw new Fehler("Der Höchstbestellwert ist überschritten.", "P0001");
-    if (d.bestellungen.filter(b => b.person_id === p.id && b.status === "neu").length >= 5) throw new Fehler("Du hast schon 5 offene Bestellungen.", "P0001");
+    if (d.bestellungen.filter(b => norm(b.name) === norm(p.name) && norm(b.klasse) === norm(p.klasse) && b.status === "neu").length >= 5) throw new Fehler("Unter diesem Namen gibt es schon 5 offene Bestellungen.", "P0001");
     const f = abholfenster(jetztLokal(), d.schliessungen);
     if (!f.zeiten.some(z => z.datum === a.p_datum && z.pause === a.p_pause)) throw new Fehler("Diese Abholzeit ist nicht mehr wählbar. Bitte such dir eine neue aus.", "P0409");
     const b = {
-      id: a.p_id, code: zufall("ACDEFHJKMNPRTUVWXY34679", 4), person_id: p.id, name: p.name, klasse: p.klasse,
+      id: a.p_id, code: zufall("ACDEFHJKMNPRTUVWXY34679", 4), token: a.p_token, name: p.name, klasse: p.klasse,
       datum: a.p_datum, pause: a.p_pause, schluss: f.schluss, positionen, summe_cent, status: "neu", erstellt: new Date().toISOString(),
     };
     d.bestellungen.push(b);
     return aussen(d, b);
   },
   meine(d, a) {
-    const p = person(d, a.p_token);
-    return d.bestellungen.filter(b => b.person_id === p.id).reverse().slice(0, 10).map(b => aussen(d, b));
+    gast(d, a.p_token);
+    return d.bestellungen.filter(b => b.token === a.p_token).reverse().slice(0, 10).map(b => aussen(d, b));
   },
   stornieren(d, a) {
-    const p = person(d, a.p_token), b = d.bestellungen.find(x => x.id === a.p_id && x.person_id === p.id);
+    gast(d, a.p_token);
+    const b = d.bestellungen.find(x => x.id === a.p_id && x.token === a.p_token);
     if (!b || !aussen(d, b).stornierbar) throw new Fehler("Die Bestellung lässt sich nicht mehr stornieren.", "P0001");
     b.status = "storniert";
   },
@@ -110,19 +125,15 @@ const FUNKTIONEN = {
   produkt_loeschen(d, a) { person(d, a.p_token, ADMIN); d.produkte = d.produkte.filter(p => p.id !== a.p_id); },
   personen(d, a) {
     const ich = person(d, a.p_token, ADMIN);
-    return d.personen.map(({ id, name, klasse, rolle }) => ({ id, name, klasse, rolle, ich: id === ich.id }))
-      .sort((x, y) => x.klasse.localeCompare(y.klasse, "de", { numeric: true }) || x.name.localeCompare(y.name, "de"));
+    return d.personen.map(({ id, name, rolle }) => ({ id, name, rolle, ich: id === ich.id }))
+      .sort((x, y) => x.name.localeCompare(y.name, "de"));
   },
-  personen_anlegen(d, a) {
+  person_anlegen(d, a) {
     person(d, a.p_token, ADMIN);
-    const neu = []; let doppelt = 0;
-    for (const { name, klasse } of a.p_liste) {
-      if (d.personen.some(p => norm(p.name) === norm(name) && norm(p.klasse) === norm(klasse))) { doppelt++; continue; }
-      const code = zufall("0123456789", 5);
-      d.personen.push({ id: nr(), name, klasse, code, rolle: "schueler" });
-      neu.push({ name, klasse, code });
-    }
-    return { neu, doppelt };
+    const name = a.p_name.trim().replace(/\s+/g, " "), code = zufall("0123456789", 5);
+    if (d.personen.some(p => norm(p.name) === norm(name))) throw new Fehler("Diesen Namen gibt es im Team schon.", "P0001");
+    d.personen.push({ id: nr(), name, code, rolle: "team" });
+    return code;
   },
   code_neu(d, a) { const p = anderePerson(d, a.p_token, a.p_id); abmelden(d, p.id); return p.code = zufall("0123456789", 5); },
   rolle(d, a) { const p = anderePerson(d, a.p_token, a.p_id); p.rolle = a.p_rolle; abmelden(d, p.id); },
