@@ -5,7 +5,7 @@ import { ALLERGENE, SORTIMENT, stuecke } from "./sortiment.js";
 import { abholfenster, faelltAus, festeSchliessungen, jetztLokal, plusTage } from "./kalender.js";
 import { Fehler } from "./daten.js";
 
-const ORT = "rc-snackbar-testdaten-v5";
+const ORT = "rc-snackbar-testdaten-v6";
 const norm = s => String(s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const zufall = (zeichen, n) => Array.from(crypto.getRandomValues(new Uint32Array(n)), x => zeichen[x % zeichen.length]).join("");
 const nr = () => crypto.randomUUID();
