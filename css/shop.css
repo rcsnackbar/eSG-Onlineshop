@@ -265,3 +265,23 @@ dialog h2[tabindex]{outline:0}
 /* Speichern bleibt auch bei langen Fenstern sichtbar */
 dialog form>.akt{position:sticky;bottom:-24px;margin:0 -24px -24px;padding:14px 24px 20px;background:#fff;border-top:1px solid var(--bd);z-index:2}
 dialog form>.akt{align-items:center}dialog form>.akt .btn{padding-inline:14px}dialog form>.akt .link{margin-left:auto}
+
+/* Lebendige Knöpfe: Kante zum Drücken, Welle, geteilter Mengenknopf, Flug in den Warenkorb, Konfetti */
+.btn{position:relative;overflow:hidden}
+.btn:not(.ghost){box-shadow:inset 0 -4px 0 #A84F08;padding-bottom:17px;text-shadow:0 1px 1px rgba(122,58,6,.35)}
+.btn.klein:not(.ghost){box-shadow:inset 0 -3px 0 #A84F08;padding-bottom:11px}
+.btn:not(.ghost):not(:disabled):active{box-shadow:none;transform:translateY(3px) scale(.98)}
+.btn.ghost:not(:disabled):active{transform:scale(.94)}
+.welle{position:absolute;border-radius:50%;background:currentColor;pointer-events:none}
+.pf{display:inline-block;transition:transform .3s var(--feder)}.btn:hover .pf,.btn:active .pf{transform:translateX(5px)}
+.qty .rein{display:none}
+.qty.null{padding:0;background:none}.qty.null>:not(:last-child){display:none}
+.qty.null button,.qty.null button:hover{width:100%;height:44px;display:flex;align-items:center;justify-content:center;gap:6px;background:#FDE7D5;color:#8A3D05;border-radius:12px;box-shadow:inset 0 -3px 0 #F3C49C}
+.qty.null button:not(:disabled):hover{background:#FBD9BD}
+.qty.null button:not(:disabled):active{box-shadow:none;transform:translateY(2px) scale(.97)}
+.qty.null button:disabled{background:var(--lg);color:var(--mut);box-shadow:none}
+.qty.null .rein{display:inline;font-size:.86rem}
+.pc.in .qty button[data-d="1"]:not(:disabled),.tipp .qty:not(.null) button[data-d="1"]:not(:disabled){background:var(--or-text);color:#fff}
+.flug{position:fixed;z-index:60;pointer-events:none;display:flex;align-items:center;justify-content:center}.flug img{width:100%;height:100%;object-fit:contain}
+#fertig{position:relative}.konf{position:absolute;left:50%;top:110px;pointer-events:none}.konf span{position:absolute;width:10px;height:7px;border-radius:2px}
+.zeit input:checked+span{animation:plopp .32s var(--feder)}@keyframes plopp{from{transform:scale(.92)}60%{transform:scale(1.04)}}

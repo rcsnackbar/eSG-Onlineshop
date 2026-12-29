@@ -3,7 +3,7 @@ import { jetztLokal, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, PACKUNGSBILD } from "./sortiment.js";
 import { ruf, sitzung } from "./daten.js";
 import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, ersterBesuch, eur, frage, frei, gruppiere, kopf, meldung, mitKnopf, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
-import { bewege, tropfen } from "./fluessig.js";
+import { bewege, fliege, konfetti, tropfen } from "./fluessig.js";
 import { allergenFenster, allergenKnopf } from "./allergene.js";
 
 const STATUS = { neu: "Bestellt", gepackt: "Abholbereit", abgeholt: "Abgeholt", nicht_abgeholt: "Nicht abgeholt", storniert: "Storniert" };
@@ -73,8 +73,8 @@ async function betreten() {
 }
 
 /* ---------- Sortiment ---------- */
-const menge = (p, n) => `<div class="qty"><button data-d="-1" aria-label="${esc(p.name)}: weniger" ${n ? "" : "disabled"}>−</button><b>${n}</b>
-    <button data-d="1" aria-label="${esc(p.name)}: mehr" ${n < hoechstens(p) ? "" : "disabled"}>+</button></div>`;
+const menge = (p, n) => `<div class="qty${n ? "" : " null"}"><button data-d="-1" aria-label="${esc(p.name)}: weniger" ${n ? "" : "disabled"}>−</button><b>${n}</b>
+    <button data-d="1" aria-label="${esc(p.name)}: mehr" ${n < hoechstens(p) ? "" : "disabled"}><span>+</span><span class="rein">Hinzufügen</span></button></div>`;
 const preis = p => `<div class="pr">${p.cent < p.normal ? `<s aria-label="statt ${eur(p.normal)}">${eur(p.normal)}</s> ` : ""}${eur(p.cent)}</div>`;
 /* Was oben steht, wird zuerst geladen (vorn), der Rest erst beim Scrollen */
 const bild = (p, vorn) => p.bild ? `<img src="${esc(p.bild)}" alt="" ${vorn ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`
@@ -169,10 +169,19 @@ $("v-shop").addEventListener("click", async e => {
       const q = produkte.find(x => x.id === k.dataset.p), m = korb[q.id] || 0;
       const zahl = k.querySelector(".qty b");
       if (zahl.textContent !== String(m)) bewege(zahl, [{ transform: `translateY(${+t.dataset.d * 14}px)`, opacity: 0 }, { transform: "none", opacity: 1 }]);
-      k.classList.toggle("in", m > 0); zahl.textContent = m; k.querySelector('[data-d="-1"]').disabled = !m; k.querySelector('[data-d="1"]').disabled = m >= hoechstens(q);
+      k.classList.toggle("in", m > 0); zahl.textContent = m;
+      const q0 = k.querySelector(".qty"), war = q0.classList.contains("null");
+      q0.classList.toggle("null", !m);
+      if (war && m) {   // ein Knopf teilt sich in zwei
+        const x = q0.offsetWidth / 2 - 20;
+        bewege(q0.firstElementChild, [{ transform: `translateX(${x}px) scale(.5)` }, { transform: "none" }], 380);
+        bewege(q0.lastElementChild, [{ transform: `translateX(${-x}px) scale(.5)` }, { transform: "none" }], 380);
+      } else if (!war && !m) bewege(q0.lastElementChild, [{ transform: "scaleX(.4)" }, { transform: "none" }], 320);
+      k.querySelector('[data-d="-1"]').disabled = !m; k.querySelector('[data-d="1"]').disabled = m >= hoechstens(q);
     });
     if (t.disabled) t.parentElement.querySelector(n ? '[data-d="-1"]' : '[data-d="1"]').focus();
     zeichneSumme();
+    if (+t.dataset.d > 0) fliege(t.closest("[data-p]").querySelector(".img img"), $("bar"));
     bewege($("tot"), [{ transform: "scale(1.18)" }, { transform: "none" }]);
   }
   if (t.id === "wieder") nochmal(t);
@@ -281,6 +290,7 @@ function benachrichtigen(b) {
 function ticket(b) {
   const drin = b.positionen.flatMap(x => x.inhalt ?? [x]).map(x => produkte.find(p => p.id === x.id));
   $("fertig").innerHTML = `${tuete3d(drin)}<h2>Bestellt!</h2><p>Nenn beim Abholen deinen Namen und deine Klasse.</p>`;
+  konfetti($("fertig"));
   $("ticket").innerHTML = `<h3>RC SNACKBAR eSG</h3><div style="text-align:center;font-size:.8rem">Bestellbestätigung</div><hr>
     <div style="font-size:.85rem;line-height:1.5"><b>${esc(b.name)} (${esc(b.klasse)})</b><br>Abholung im Bistro:<br><b>${esc(tagName(b.datum))}<br>${b.pause}. Pause, ${PAUSEN[b.pause].von} Uhr</b>${b.geschenk ? `<br>Geschenk für: <b>${esc(b.geschenk.fuer)}</b>` : ""}</div><hr>
     ${b.positionen.map(p => `<div class="row" style="font-size:.85rem"><span>${p.menge}x ${esc(p.name)}</span><span style="white-space:nowrap">${eur(p.menge * p.cent)}</span></div>`).join("")}<hr>
