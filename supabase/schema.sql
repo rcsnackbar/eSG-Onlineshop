@@ -92,7 +92,7 @@ create table shop.stimmen (
 create table shop.personen (
   id uuid primary key default gen_random_uuid(),
   name text not null check (length(name) between 1 and 60),
-  rolle text not null default 'team' check (rolle in ('team','admin')),
+  rolle text not null default 'team' check (rolle in ('team','vorstand','admin')),
   code_hash text not null            -- bcrypt, der Code selbst steht nirgends
 );
 create unique index on shop.personen (lower(name));
@@ -190,7 +190,8 @@ begin
   select p.* into r from shop.sitzungen s join shop.personen p on p.id = s.person_id
    where s.token_hash = sha256(convert_to(coalesce(p_token,''),'UTF8')) and s.gueltig_bis > now();
   if r.id is null then raise exception 'Bitte melde dich neu an.' using errcode = 'P0401'; end if;
-  if not r.rolle = any(p_rollen) then raise exception 'Dafür fehlt dir die Berechtigung.' using errcode = 'P0403'; end if;
+  -- Der Vorstand darf, was das Team darf. Auswertung und Teamliste nennen ihn ausdrücklich, Einstellungen bleiben beim Admin.
+  if not (r.rolle = any(p_rollen) or r.rolle = 'vorstand' and 'team' = any(p_rollen)) then raise exception 'Dafür fehlt dir die Berechtigung.' using errcode = 'P0403'; end if;
   perform set_config('shop.wer', r.name, true);   -- nur für diesen Aufruf, für den Änderungsverlauf
   return r;
 end $$;
@@ -697,7 +698,7 @@ end $$;
 create function public.shop_auswertung(p_token text, p_von date) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  perform shop.person(p_token, array['admin']);
+  perform shop.person(p_token, array['vorstand','admin']);
   return (select coalesce(jsonb_agg(jsonb_build_object('datum', datum, 'pause', pause, 'status', status,
       'positionen', positionen, 'summe_cent', summe_cent) order by datum, pause), '[]')
     from shop.bestellungen where status in ('abgeholt','nicht_abgeholt') and datum >= p_von);
@@ -707,7 +708,7 @@ create function public.shop_personen(p_token text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare r shop.personen;
 begin
-  r := shop.person(p_token, array['admin']);
+  r := shop.person(p_token, array['vorstand','admin']);
   return (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'rolle', rolle, 'ich', id = r.id)
     order by name), '[]') from shop.personen);
 end $$;

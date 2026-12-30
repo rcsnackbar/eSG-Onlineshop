@@ -5,7 +5,7 @@ Snacks vorbestellen, in der Pause im Bistro abholen, dort bezahlen: https://rcsn
 | Seite | Für wen |
 |---|---|
 | `index.html` | Schülerinnen und Schüler: mit Name und Klasse anmelden, bestellen, stornieren, Beleg als PDF. Dazu Snack der Woche, Snack-Tüten, Allergenfilter, nochmal bestellen und Wünsche fürs Sortiment |
-| `team.html` | Team, Anmeldung mit Name und Code: Packliste, Ausgabe mit SumUp-Liste, Artikel mit Aktionen und Snack-Tüten, Bestand, Wünsche, Shop pausieren. Admins zusätzlich: Auswertung, freie Tage und Teammitglieder |
+| `team.html` | Team, Anmeldung mit Name und Code: Packliste, Ausgabe mit SumUp-Liste, Artikel mit Aktionen und Snack-Tüten, Bestand, Wünsche, Shop pausieren. Der Vorstand sieht zusätzlich Auswertung, freie Tage und Teamliste, Admins können freie Tage und Zugänge auch ändern |
 
 ## Abholzeiten
 
