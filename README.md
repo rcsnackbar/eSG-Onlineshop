@@ -67,6 +67,10 @@ Auf dem eigenen Rechner (`localhost`) und ohne Zugang läuft der Shop im **Testb
 
 Datenbank neu aufsetzen: im SQL-Editor `supabase/schema.sql`, dann `supabase/seed.sql` ausführen, danach `select shop.admin_anlegen('Vorname Nachname');` Die Antwort ist der Code. Das geht nur in einer leeren Datenbank. **Änderungen an diesen Dateien wirken nicht von selbst**, sie müssen zusätzlich in Supabase ausgeführt werden. Einen Ordner `supabase/migrations` gibt es absichtlich nicht: Die GitHub-Verbindung von Supabase würde ihn beim Mergen automatisch einspielen.
 
+**Sicherung:** Im kostenlosen Tarif macht Supabase keine Sicherungen. Admins laden deshalb unter „Team“ eine Datei herunter, am besten einmal im Monat. Sie enthält Artikel mit Fotos, Preise, Öffnung, Wünsche und abgeschlossene Verkäufe, aber keine Namen, Klassen, offenen Bestellungen und Zugänge. Zurückspielen: Datenbank wie oben neu aufsetzen (ohne `seed.sql`), im SQL-Editor `select shop.einspielen('…');` mit dem Inhalt der Datei zwischen den Anführungszeichen ausführen (einfache Anführungszeichen im Inhalt verdoppeln), dann `shop.admin_anlegen`. `tests/datenbank.test.mjs` spielt genau das durch.
+
+**Anmeldeversuche:** Nach 10 falschen Codes für einen Namen wartet der Internetanschluss höchstens 10 Minuten. Geräte, auf denen dieser Zugang schon mit „7 Tage angemeldet bleiben“ benutzt wurde, sind ausgenommen, damit niemand das Team zur Pause aussperren kann.
+
 Kostenlose Supabase-Projekte pausieren, wenn sie etwa eine Woche nicht benutzt werden, zum Beispiel in den Ferien. Vor dem ersten Schultag dann im Supabase-Dashboard auf „Restore“ klicken.
 
 ## Ändern
