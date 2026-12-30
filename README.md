@@ -53,7 +53,7 @@ Bestellen heißt im Shop „reservieren“: Gekauft wird erst beim Bezahlen im B
 
 ## Langsames WLAN und Schullaptops
 
-Die Papiertüte ist ein vorab gerendertes 3D-Modell (`werkzeug/tuete.py`, eingebaut in `js/beutel.js`). Bilder sind zusammen rund 0,5 MB groß. Oben Sichtbares und die zuletzt bestellten Artikel laden zuerst, der Rest beim Scrollen. Beim zweiten Besuch kommen die Bilder aus dem Speicher des Geräts (`sw.js`).
+Die Papiertüte ist ein vorab gerendertes 3D-Modell (`werkzeug/tuete.py`, eingebaut in `js/beutel.js`). Bilder sind zusammen rund 0,5 MB groß. Oben Sichtbares und die zuletzt bestellten Artikel laden zuerst, der Rest beim Scrollen. Beim zweiten Besuch kommen die Bilder aus dem Speicher des Geräts (`sw.js`). Ladeanimationen stehen in `js/laden.js`, sie erscheinen erst, wenn etwas spürbar dauert. Im Testbetrieb zeigt sie der Knopf „Langsames WLAN ausprobieren“ in der gelben Leiste oben.
 
 Der Shop zeigt beim Öffnen sofort den letzten Stand vom Gerät und lädt den neuen dahinter (`merk` in `js/daten.js`). Vor der Kasse wird immer frisch geladen. Das Herz bei Wünschen, die Statusknöpfe und der Schalter „Vorrätig“ reagieren sofort und springen zurück, wenn das Speichern scheitert. **Die Bestellung selbst gilt erst als bestätigt, wenn die Datenbank sie angenommen hat.** Der Teambereich fragt alle 20 Sekunden nur die Bestellungen ab, alles andere alle 2 Minuten. Zusätzliche Datenbank-Indizes sind gemessen und bringen bei dieser Größe nichts.
 

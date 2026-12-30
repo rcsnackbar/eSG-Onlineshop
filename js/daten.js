@@ -1,5 +1,6 @@
 /* Zugriff auf die Daten: im Betrieb die Datenbank (supabase/schema.sql), sonst der Testbetrieb. */
 import { CONFIG, TESTBETRIEB } from "./config.js";
+import { bremse } from "./laden.js";
 
 // Shop und Teambereich haben getrennte Anmeldungen (<html data-bereich="team">)
 const SCHLUESSEL = document.documentElement.dataset.bereich === "team" ? "rc-snackbar-team" : "rc-snackbar-sitzung";
@@ -54,6 +55,7 @@ export async function ruf(name, args = {}) {
   const offen = ["start", "anmelden", "team_anmelden"].includes(name);
   const alle = offen ? args : { p_token: sitzung.lesen()?.token ?? "", ...args };
   if (!TESTBETRIEB) return datenbank(name, alle);
+  await bremse();
   demo ??= await import("./demo.js");
   return structuredClone(await demo.ruf(name, alle));
 }
