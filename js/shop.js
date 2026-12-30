@@ -5,6 +5,7 @@ import { merk, ruf, sitzung } from "./daten.js";
 import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, ersterBesuch, eur, frage, frei, gruppiere, klein, kopf, meldung, mitKnopf, nacheinander, ohneDoppelte, quelle, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
 import { bewege, fliege, klappeWeg, konfetti, rolle, tropfen } from "./fluessig.js";
 import { buehne, naechste, nurAnmeldung } from "./anmeldung.js";
+import { beutel, fuelle } from "./beutel.js";
 import { allergenFenster, allergenKnopf } from "./allergene.js";
 
 const STATUS = { neu: "Bestellt", gepackt: "Abholbereit", abgeholt: "Abgeholt", nicht_abgeholt: "Nicht abgeholt", storniert: "Storniert" };
@@ -165,15 +166,13 @@ function karte(p) {
     <div class="nm">${esc(p.name)}</div>${einzeln(p)}${inhalt(p)}${preis(p)}${knapp(p)}${allergenKnopf(p)}${menge(p, n)}`;
   return d;
 }
-/* 3D-Tüte aus Papier: zeigt, was drin ist. Nur transform, läuft also auch auf langsamen Geräten flüssig. */
-const tuete3d = liste => `<div class="t3d" aria-hidden="true"><div class="tk"><div class="hi"></div>
-  ${liste.filter(p => p?.bild).slice(0, 3).map((p, i) => `<img class="sn s${i}" ${quelle(p.bild)} alt="" fetchpriority="high" decoding="async">`).join("")}
-  <div class="se"></div><div class="vo"><div class="schild"><img src="bilder/app-192.png" alt=""></div></div></div></div>`;
+/* Papiertüte mit den ersten drei Artikeln und dem eigenen Namen auf dem Schild */
+const tueteMit = liste => beutel(liste.filter(p => p?.bild).slice(0, 3).map(p => p.bild), sitzung.lesen()?.name, sitzung.lesen()?.klasse);
 let held = "";
 function zeichneHeld() {
   const l = [tipp && produkte.find(p => p.id === tipp.produkt), ...produkte.filter(p => p.aktion), ...produkte].filter(p => p && da(p) && p.bild);
-  const neu = tuete3d([...new Set(l)]);
-  if (neu !== held) $("heldTuete").innerHTML = held = neu;   // nur neu bauen, wenn sich etwas ändert, sonst liefe die Animation jedes Mal
+  const neu = tueteMit([...new Set(l)]);
+  if (neu !== held) { $("heldTuete").innerHTML = held = neu; fuelle($("heldTuete")); }   // nur neu bauen, wenn sich etwas ändert, sonst liefe die Animation jedes Mal
 }
 function zeichneTipp() {
   const p = tipp && produkte.find(x => x.id === tipp.produkt), n = p ? korb[p.id] || 0 : 0;
@@ -390,8 +389,8 @@ function benachrichtigen(b) {
 
 function ticket(b) {
   const drin = b.positionen.flatMap(x => x.inhalt ?? [x]).map(x => produkte.find(p => p.id === x.id));
-  $("fertig").innerHTML = `${tuete3d(drin)}<h2>Reserviert!</h2><div class="bring">Bring <b>${eur(b.summe_cent)}</b> mit</div><p>Kartenzahlung geht auch. Nenn beim Abholen deinen Namen und deine Klasse.</p>`;
-  konfetti($("fertig"));
+  $("fertig").innerHTML = `${tueteMit([...new Set(drin)])}<h2>Reserviert!</h2><div class="bring">Bring <b>${eur(b.summe_cent)}</b> mit</div><p>Kartenzahlung geht auch. Nenn beim Abholen deinen Namen und deine Klasse.</p>`;
+  fuelle($("fertig")); konfetti($("fertig"));
   $("ticket").innerHTML = `<h3>RC SNACKBAR eSG</h3><div style="text-align:center;font-size:.8rem">Reservierung</div><hr>
     <div style="font-size:.85rem;line-height:1.5"><b>${esc(b.name)} (${esc(b.klasse)})</b><br>Abholung im Bistro:<br><b>${esc(tagName(b.datum))}<br>${b.pause}. Pause, ${PAUSEN[b.pause].von} Uhr</b>${b.geschenk ? `<br>Geschenk für: <b>${esc(b.geschenk.fuer)}</b>` : ""}</div><hr>
     ${b.positionen.map(p => `<div class="row" style="font-size:.85rem"><span>${p.menge}x ${esc(p.name)}</span><span style="white-space:nowrap">${eur(p.menge * p.cent)}</span></div>`).join("")}<hr>

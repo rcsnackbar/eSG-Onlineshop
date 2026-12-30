@@ -198,21 +198,20 @@ dialog[open]{animation:auf .24s var(--feder)}dialog[open]::backdrop{animation:bl
 @media(max-width:700px){.hero{grid-template-columns:1fr;padding:24px 22px 0;gap:0}.abt{margin:28px 0}
   .reiter{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-block:4px}.reiter .chip{flex:none}}
 
-/* 3D-Tüte */
-.t3d{height:230px;perspective:900px;display:flex;justify-content:center;align-items:flex-end;padding-bottom:16px}
-.tk{position:relative;width:140px;height:140px;transform-style:preserve-3d;transform:rotateX(-10deg) rotateY(-26deg)}
-.tk>div{position:absolute;bottom:0;height:140px}
-.vo,.hi{width:140px;clip-path:polygon(0 5%,5% 0,10% 5%,15% 0,20% 5%,25% 0,30% 5%,35% 0,40% 5%,45% 0,50% 5%,55% 0,60% 5%,65% 0,70% 5%,75% 0,80% 5%,85% 0,90% 5%,95% 0,100% 5%,100% 100%,0 100%)}
-.vo{background:var(--or);transform:translateZ(32px);display:flex;align-items:center;justify-content:center}
-.hi{background:#A84F08;transform:translateZ(-32px)}
-.se{width:64px;left:108px;background:#C25B0E;transform:rotateY(90deg)}
-.schild{background:#fff;border-radius:10px;padding:8px 12px;color:var(--navy);margin-top:14px}.schild img{display:block;width:56px;height:56px}
-.sn{position:absolute;width:84px;height:100px;object-fit:contain;object-position:top;bottom:88px;animation:rein .7s var(--feder) backwards;border-radius:6px}
-.s0{left:26px;transform:translateZ(12px) rotate(4deg);animation-delay:.3s}.s1{left:-6px;transform:translateZ(-4px) rotate(-9deg);animation-delay:.15s}.s2{left:50px;bottom:104px;transform:translateZ(-22px) rotate(8deg)}
-@keyframes rein{from{transform:translateY(90px) scale(.8)}}
+/* Papiertüte (js/beutel.js), alle Maße hängen an ihrer Bildbreite --n in Pixeln */
+.beutel{--n:220;position:relative;width:calc(var(--n)*1px);height:calc(var(--n)*1.12px);margin:0 auto;visibility:hidden}.beutel.da{visibility:visible}
+.bt{position:absolute;left:0;right:0;bottom:0;aspect-ratio:1;transform-origin:47% 92%}
+.beutel .wand{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none}
+.stk{position:absolute}.beutel .stk img{display:block;width:100%;height:auto;max-width:none;max-height:none;border-radius:0}
+.mass{position:absolute;left:0;top:0;width:1000px;height:1000px;transform-origin:0 0;transform:scale(calc(var(--n)/1000))}
+/* legt das Schild genau auf das weiße Etikett im Bild, die Werte kommen aus werkzeug/tuete.py */
+.schild{width:370px;height:300px;padding:132px 20px 14px;box-sizing:border-box;transform-origin:0 0;transform:matrix3d(.932438,.07204184,0,-.0001447178,.03870824,.9388311,0,.00008163937,0,0,1,0,207.68,422.74,0,1);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.12}
+.schild b,.schild span{max-width:100%;overflow:hidden;color:#64748B}.schild b{font-size:47px;letter-spacing:-.01em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere;flex:none}
+.schild .lang{font-size:36px}.schild span{font-size:40px;font-weight:600;flex:none}.schild .da,.hero .schild *,#fertig .schild *{color:var(--navy)}
+.hero .beutel{--n:236}#fertig .beutel{--n:250}
 #fertig{text-align:center}#fertig h2{color:var(--navy);font-size:1.6rem;margin:4px 0 0}
 @media(prefers-reduced-motion:reduce){*,::backdrop{animation:none!important}}
-@media print{.t3d{display:none}}
+@media print{.beutel{display:none}}
 /* Der Klick gehört dem Eingabefeld, auch während sich der Knopf darunter bewegt */
 .zeit input{z-index:1}
 .row>span:last-child:not(:first-child){white-space:nowrap}
@@ -344,23 +343,12 @@ dialog{background:#fff}
 .anmeldung .card>:not(.feld){grid-column:1/-1}.anmeldung .klein-text+.klein-text{margin-top:10px}.anmeldung .fehler:empty{min-height:0;margin:0 0 14px}.anmeldung .fehler:not(:empty){margin:12px 0}
 .anmeldung input,.anmeldung select{height:52px;padding:0 14px}
 .anmeldung select{appearance:none;padding-right:34px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%231B2B4C' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 13px center/12px}
-/* Große Tüte, alle Maße hängen an ihrer Breite --g */
-.anmeldung{--g:230px}
-.gross3d{height:calc(var(--g)*1.95);width:calc(var(--g)*1.9);padding:0 0 calc(var(--g)*.12);perspective:calc(var(--g)*6);position:relative}
-.gross3d .tk{width:var(--g);height:var(--g)}.gross3d .tk>.vo,.gross3d .tk>.hi{width:var(--g);height:var(--g)}
-.gross3d .vo{transform:translateZ(calc(var(--g)*.22))}.gross3d .hi{transform:translateZ(calc(var(--g)*-.22))}
-.gross3d .tk>.se{height:var(--g);width:calc(var(--g)*.44);left:calc(var(--g)*.78)}
-.gross3d .tk>.stk{width:0;height:0;left:50%;bottom:calc(var(--g)*var(--y));transform:translate3d(calc(var(--g)*var(--x)),0,calc(var(--g)*var(--z))) rotate(var(--r))}
-.stk img{position:absolute;width:calc(var(--g)*var(--w));transform:translate(-50%,-50%);animation:rein3 .7s var(--feder) backwards}@keyframes rein3{from{transform:translate(-50%,-50%) scale(.6);opacity:0}}
-.gross3d .schild{width:76%;margin-top:8%;padding:calc(var(--g)*.045);border-radius:calc(var(--g)*.05);display:grid;justify-items:center;text-align:center;line-height:1.15}
-.gross3d .schild img{width:calc(var(--g)*.2);height:calc(var(--g)*.2)}
-.schild b,.schild span{max-width:100%;overflow:hidden;color:#64748B}.schild b{font-size:calc(var(--g)*.092);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
-.schild span{font-size:calc(var(--g)*.08);font-weight:600;margin-top:.15em}.schild .da{color:var(--navy)}
+.anmeldung{--g:230px}.buehne .beutel{--n:400}
 @media(max-width:860px){
   .anmeldung{--g:132px}.innen{grid-template:"spruch" auto "buehne" auto "karte" auto/minmax(0,440px);justify-content:center;padding:22px 16px 20px;gap:0;margin:0 auto}
   .buehne::before{top:58%}.spruch{text-align:center}.spruch h2{font-size:1.75rem}.spruch p{margin-top:6px;font-size:.95rem}
-  .gross3d{padding-bottom:0;height:calc(var(--g)*1.82)}.anmeldung .card{position:relative;padding:18px;margin-top:-6px}}
-@media(max-width:860px) and (max-height:700px){.anmeldung{--g:100px}.innen{padding-top:14px}.spruch h2{font-size:1.5rem}}
+  .buehne .beutel{--n:236;margin-bottom:-14px}.anmeldung .card{position:relative;padding:18px;margin-top:-6px}}
+@media(max-width:860px) and (max-height:700px){.anmeldung{--g:100px}.buehne .beutel{--n:180}.innen{padding-top:14px}.spruch h2{font-size:1.5rem}}
 @media(max-width:350px){.anmeldung .card{grid-template-columns:minmax(0,1fr) 104px}}
 @media(min-width:861px) and (max-height:700px){.anmeldung{--g:190px}.spruch h2{font-size:2.1rem}.innen{padding-block:20px;row-gap:16px}}
 
