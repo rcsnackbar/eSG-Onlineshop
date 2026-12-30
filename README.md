@@ -77,3 +77,7 @@ Kostenlose Supabase-Projekte pausieren, wenn sie etwa eine Woche nicht benutzt w
 - **Klassen, Bestellwert:** `js/config.js`, Bestellwert auch in `shop.einstellungen`.
 
 Lokal starten: `python3 -m http.server`, dann http://localhost:8000. Tests: `npm test` (mit `PGURL=postgres://…` auch die Datenbank).
+
+## Ausliefern
+
+Jeder Merge auf `main` geht von selbst über GitHub Pages live, normalerweise nach etwa einer Minute. Den Stand zeigt der Reiter „Actions“ unter „pages build and deployment“. Bleibt ein Lauf dort in der Warteschlange hängen, läuft der Shop mit der vorigen Version weiter. Der nächste Merge liefert dann alles zusammen aus.
