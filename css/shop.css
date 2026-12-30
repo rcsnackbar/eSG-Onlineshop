@@ -400,3 +400,8 @@ dialog{background:#fff}
 /* Hinweis „Verschlüsselt“ auf der Anmeldeseite des Teams */
 .schloss{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px 0;padding:10px 14px;border-radius:12px;background:#E6F2EB;color:#1F6B43;font-weight:700}
 .schloss svg{width:20px;height:20px;flex:none}
+
+/* ---- 404.html ---- */
+.leer404 main{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 20px 40px}
+.leer404 .beutel{--n:270}.leer404 h1{margin:18px 0 8px;font-size:1.75rem;color:var(--navy)}.leer404 p{margin:0 0 22px;max-width:34ch;line-height:1.5}
+.leer404 .btn{text-decoration:none}.leer404 .klein-text{margin:26px 0 0;max-width:none}.leer404 .klein-text a{color:var(--navy)}
