@@ -6,6 +6,7 @@ import { $, abmelden, artikel, da, datumKurz, datumVoll, esc, ersterBesuch, eur,
 import { bewege, fliege, klappeWeg, konfetti, rolle, tropfen } from "./fluessig.js";
 import { buehne, naechste, nurAnmeldung } from "./anmeldung.js";
 import { beutel, fuelle } from "./beutel.js";
+import { bilderWarten, PLATZ, wennsDauert } from "./laden.js";
 import { allergenFenster, allergenKnopf } from "./allergene.js";
 
 const STATUS = { neu: "Bestellt", gepackt: "Abholbereit", abgeholt: "Abgeholt", nicht_abgeholt: "Nicht abgeholt", storniert: "Storniert" };
@@ -106,16 +107,20 @@ $("kontoListe").addEventListener("click", async e => {
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("v-shop").classList.contains("hidden")) ladeMeine().catch(() => {}); });
 async function betreten() {
   kopf();
-  const platz = $("laedt").classList.contains("hidden") ? null : $("laedt");   // graue Platzhalter in der Form des Shops, bis er da ist
-  if (platz) platz.innerHTML = `<span class="nur-vorlesen">Der Shop wird geladen …</span><div class="platz" aria-hidden="true"><i class="ph1"></i><i class="ph3"></i><div class="grid">${"<i></i>".repeat(8)}</div></div>`;
+  let platz = false;   // graue Vorschau in der Form des Shops, nur wenn er auf sich warten lässt
+  const halt = wennsDauert(() => {
+    platz = true; ["v-login", "v-done"].forEach(v => $(v).classList.add("hidden")); nurAnmeldung(false);
+    $("laedt").innerHTML = PLATZ.shop; $("laedt").classList.remove("hidden"); scrollTo(0, 0);
+  }, 400);
   const zeigen = () => {
+    halt();
     zeichneSumme(); zeige("v-shop"); tropfen($("chips")).nach();
     if (platz) bewege($("v-shop"), [{ opacity: .3 }, { opacity: 1 }], 220);
     if (ersterBesuch("shop")) $("erkl").showModal();
   };
   const alt = gemerkt();   // letzter Stand auf diesem Gerät: gleich zeigen, im Hintergrund auffrischen
   if (alt) { uebernimm(alt); const m = merk.lesen("meine"); if (m) zeichneMeine(m); zeigen(); }
-  await auffrischen(alt ? null : zeigen);
+  await auffrischen(alt ? null : zeigen); halt();
 }
 /* zeigen = null: Der Shop ist schon zu sehen */
 async function auffrischen(zeigen, still = false) {
@@ -217,7 +222,7 @@ function zeichneShop() {
   const bald = offen ? ohneDoppelte(schliessungen).filter(s => s.von <= fenster.zeiten.at(-1).datum && s.bis >= heute) : [];
   $("frei").classList.toggle("hidden", !bald.length);
   $("frei").innerHTML = bald.length ? `<b>Keine Ausgabe:</b> ${bald.map(s => `${esc(s.name)} (${zeitraum(s)}${s.pausen ? `, nur ${s.pausen.join(". und ")}. Pause` : ""})`).join(" · ")}<br><b>Nächste Abholung:</b> ${esc(tagName(fenster.zeiten[0].datum))}, ${fenster.zeiten[0].pause}. Pause` : "";
-  zeichneSumme();
+  zeichneSumme(); bilderWarten($("v-shop"));
 }
 function zeichneSumme() {
   const s = summe(), n = Object.values(korb).reduce((a, b) => a + b, 0);
@@ -356,7 +361,9 @@ $("f-best").addEventListener("submit", async e => {
   if (summe() < CONFIG.MIN_CENT) return err.textContent = `Der Mindestbestellwert ist ${eur(CONFIG.MIN_CENT)}. Leg im Sortiment noch etwas dazu.`;
   if (!zeit) return err.textContent = "Bitte wähle eine Pause für die Abholung.";
   const [datum, pause] = zeit.split("|");
-  err.textContent = ""; go.disabled = true; go.textContent = "Wird übermittelt …"; go.setAttribute("aria-busy", "true");
+  err.textContent = ""; go.disabled = true;
+  const halt = [wennsDauert(() => { go.textContent = "Wird reserviert …"; go.setAttribute("aria-busy", "true"); }),
+    wennsDauert(() => meldung("Die Verbindung ist gerade langsam. Lass die Seite offen, deine Bestellung kommt nicht doppelt an."), 5000)];
   try {
     bestellId ??= crypto.randomUUID();
     letzte = await ruf("bestellen", {
@@ -375,7 +382,7 @@ $("f-best").addEventListener("submit", async e => {
       if (!x.code) console.error(x);
       if (x.code?.startsWith("P0")) { await laden().catch(() => {}); zeichneKasse(); }
     }
-  } finally { go.disabled = false; go.removeAttribute("aria-busy"); go.textContent = "Jetzt reservieren"; }
+  } finally { halt.forEach(h => h()); go.disabled = false; go.removeAttribute("aria-busy"); go.textContent = "Jetzt reservieren"; }
 });
 
 /* Mail ans Team über Formspree. Ohne Namen und Klasse, die stehen nur im Teambereich. */
@@ -414,7 +421,9 @@ $("nochmal").onclick = betreten;
 async function anmeldeseite() {
   if ($("buehne").children.length) return;
   buehne($("buehne"), { name: $("nm"), klasse: $("kl") }, { name: "Dein Name", klasse: "Klasse" });
+  $("wann").classList.add("laedt");
   try { const s = await ruf("start"); merk.setzen("start", s); $("wann").textContent = naechste(s.fenster, s.pause); } catch { /* geht auch ohne */ }
+  $("wann").classList.remove("laedt");
 }
 CONFIG.KLASSEN.forEach(k => $("kl").add(new Option(k, k)));
 $("f-login").addEventListener("submit", async e => {

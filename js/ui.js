@@ -2,6 +2,7 @@
 import { TESTBETRIEB } from "./config.js";
 import { jetztLokal, plusTage, wochentag } from "./kalender.js";
 import { ruf, sitzung } from "./daten.js";
+import { AB, wennsDauert } from "./laden.js";
 
 export const $ = id => document.getElementById(id);
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -66,10 +67,10 @@ export function frage(text, ja) {
 /* Führt eine Aktion mit gesperrtem Knopf aus und zeigt Fehler als Meldung. true = geklappt */
 export async function mitKnopf(knopf, aktion) {
   if (knopf) knopf.disabled = true;
-  const dauert = knopf && setTimeout(() => knopf.setAttribute("aria-busy", "true"), 250);   // erst zeigen, wenn es wirklich dauert
+  const halt = [wennsDauert(() => knopf?.setAttribute("aria-busy", "true"), AB), wennsDauert(() => document.querySelector(".platz") || meldung("Die Verbindung ist gerade langsam. Einen Moment noch."), 5000)];
   try { await aktion(); return true; }
   catch (e) { if (!e.code) console.error(e); meldung(e.code ? e.message : "Das hat nicht geklappt. Lade die Seite neu und versuch es noch einmal."); return false; }
-  finally { clearTimeout(dauert); if (knopf) { knopf.disabled = false; knopf.removeAttribute("aria-busy"); } }
+  finally { halt.forEach(h => h()); if (knopf) { knopf.disabled = false; knopf.removeAttribute("aria-busy"); } }
 }
 
 export function kopf() {

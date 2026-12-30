@@ -5,6 +5,7 @@ import { jetztLokal, KALENDER_BIS, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, stuecke } from "./sortiment.js";
 import { alsCsv, auswertungHtml, beginn, beispielZeilen, ende, ZEITRAEUME } from "./auswertung.js";
 import { ruf, sitzung } from "./daten.js";
+import { bilderWarten, PLATZ, wennsDauert } from "./laden.js";
 import { $, abmelden, artikel, ersterBesuch, da, datumKurz, datumVoll, esc, eur, frage, frei, gruppiere, klein, kopf, meldung, mitKnopf, nacheinander, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
 
 const ich = sitzung.lesen(), admin = ich?.rolle === "admin";
@@ -417,7 +418,14 @@ function allergenDialog(p, danach) {
 $("reiter").addEventListener("click", async e => {
   const r = e.target.closest("[data-r]")?.dataset.r; if (!r) return;
   reiter = r; teil = "artikel"; gesucht = ""; history.replaceState(null, "", `#${r}`); 
-  if (r === "auswertung") await mitKnopf(null, ladeZeilen);
+  if (r === "auswertung") {
+    const leiste = $("reiter"), alt = leiste.querySelector(".tropfen");
+    for (const b of leiste.querySelectorAll("[data-r]")) b.setAttribute("aria-pressed", b.dataset.r === r);
+    const t = tropfen(leiste); alt?.remove(); t.nach();   // der Reiter wechselt sofort, auch wenn die Zahlen noch laden
+    const halt = wennsDauert(() => { if (reiter === r) $("main").innerHTML = PLATZ.auswertung; });
+    await mitKnopf(null, ladeZeilen); halt();
+    if (reiter !== r) return;   // inzwischen woanders hingetippt
+  }
   zeichne(); scrollTo(0, 0);
 });
 const kopiere = text => navigator.clipboard.writeText(text).then(() => meldung("Kopiert."), () => meldung("Kopieren geht hier nicht."));
@@ -571,7 +579,7 @@ if (ich?.merken === false) {
 function login(text = "") {
   $("reiter").innerHTML = "";
   $("main").innerHTML = `<section class="anmeldung"><div class="innen">
-    <div class="spruch"><h2>Hallo Team, ran an die Tüten</h2><p id="wann" role="status"></p></div>
+    <div class="spruch"><h2>Hallo Team, ran an die Tüten</h2><p id="wann" class="laedt" role="status"></p></div>
     <div class="buehne" id="buehne"></div>
     <form id="f-login" class="card" novalidate>
       <div class="feld"><label for="tn">Name</label><input id="tn" autocomplete="username"></div>
@@ -584,17 +592,18 @@ function login(text = "") {
     </form></div></section>`;
   nurAnmeldung(true);
   buehne($("buehne"), { name: $("tn") }, { name: "Dein Name", klasse: "Team" });
-  ruf("start").then(s => { if (s.fenster.schluss && !s.pause) $("wann").textContent = `Nächster Packtermin: ${zeitpunkt(s.fenster.schluss)}`; }).catch(() => {});
+  ruf("start").then(s => { if (s.fenster.schluss && !s.pause) $("wann").textContent = `Nächster Packtermin: ${zeitpunkt(s.fenster.schluss)}`; }).catch(() => {}).finally(() => $("wann")?.classList.remove("laedt"));
 }
 async function los() {
   if (!ich) return login();
+  const halt = wennsDauert(() => { $("main").innerHTML = PLATZ.team; });
   try {
-    await laden(); zeichne();
+    await laden(); halt(); zeichne();
     $("hilfeAuf").classList.remove("hidden");
     if (ersterBesuch("team")) $("hilfe").showModal();
   }
   catch (e) {
-    if (!e.code) console.error(e);
+    halt(); if (!e.code) console.error(e);
     if (e.code === "P0401" || e.code === "P0403") { sitzung.setzen(null); kopf(); return login("Bitte melde dich neu an."); }
     return login(e.code ? e.message : "Der Teambereich konnte nicht geladen werden.");
   }

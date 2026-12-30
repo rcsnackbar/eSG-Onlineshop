@@ -2,6 +2,7 @@
    Dazwischen fallen die Snacks hinein. Bewegt werden nur Bilder mit transform und opacity, kein 3D auf dem Gerät. */
 import { esc, quelle } from "./ui.js";
 import { bewege } from "./fluessig.js";
+import { bremse, LADER, wennsDauert } from "./laden.js";
 
 /* Plätze von hinten nach vorn: Mitte waagerecht, Oberkante, Neigung. Angaben in Tütenbildern (1 = ganze Breite). */
 const PLAETZE = {
@@ -13,7 +14,7 @@ export const beutel = (bilder, name = "", klasse = "") => `<div class="beutel" a
   <img class="wand" ${quelle("bilder/tuete-hinten.webp")} alt="" fetchpriority="high">
   ${bilder.map(b => `<div class="stk"><img ${quelle(b)} alt="" decoding="async"></div>`).join("")}
   <img class="wand" ${quelle("bilder/tuete-vorn.webp")} alt="" fetchpriority="high">
-  <div class="mass"><div class="schild"><b class="${lang(name)}">${esc(name)}</b><span>${esc(klasse)}</span></div></div></div></div>`;
+  <div class="mass"><div class="schild"><b class="${lang(name)}">${esc(name)}</b><span>${esc(klasse)}</span></div></div></div>${LADER}</div>`;
 
 /* Riegel stehen hochkant, Beutel und Packungen aufrecht. Die Größe richtet sich nach dem Seitenverhältnis des Bildes. */
 function stelle(stk, [x, oben, neigung]) {
@@ -24,23 +25,32 @@ function stelle(stk, [x, oben, neigung]) {
   stk.style.cssText = `left:${mx * 100}%;top:${mitte * 100}%;width:${lang * 100}%;transform:translate(-50%,-50%) rotate(${neigung - (riegel ? 90 : 0)}deg)`;
   return neigung - (riegel ? 90 : 0);
 }
-/* Nach dem Einsetzen aufrufen: Tüte stellt sich hin, dann fällt ein Snack nach dem anderen hinein. */
+/* Nach dem Einsetzen aufrufen: Tüte stellt sich hin, dann fällt ein Snack nach dem anderen hinein.
+   Fehlen die Bilder der Tüte noch, wartet an ihrer Stelle die kleine Ladetüte. Jeder Snack fällt, sobald sein Bild da ist. */
 export async function fuelle(ziel) {
   const el = ziel.querySelector(".beutel"), bt = el.firstElementChild, stk = [...el.querySelectorAll(".stk")], plaetze = PLAETZE[stk.length] ?? PLAETZE[3];
-  // Erst zeigen, wenn alles da ist, bei schlechtem Netz spätestens nach 2,5 Sekunden
-  await Promise.race([Promise.all([...el.querySelectorAll("img")].map(i => i.decode().catch(() => {}))), new Promise(ok => setTimeout(ok, 2500))]);
-  if (!el.isConnected) return;
+  const geladen = i => i.decode().then(() => true, () => false);
+  let seit = 0; const halt = wennsDauert(() => { seit = performance.now(); el.classList.add("wartet"); }, 400), snacks = stk.map(s => geladen(s.firstElementChild));
+  const [tuete] = await Promise.all([Promise.all([...el.querySelectorAll(".wand")].map(geladen)), bremse()]);
+  if (tuete.every(Boolean)) await Promise.race([Promise.all(snacks), new Promise(ok => setTimeout(ok, 300))]);   // kurz warten, dann fallen alle der Reihe nach
+  halt();
+  if (seit) await new Promise(ok => setTimeout(ok, 500 + seit - performance.now()));   // einmal zu sehen, dann nicht nur aufblitzen. Hält sonst nichts auf
+  el.classList.remove("wartet");
+  if (!el.isConnected || !tuete.every(Boolean)) return;
   el.classList.add("da");
   bewege(bt, [{ transform: "translateY(5%) scale(.94)", opacity: 0 }, { opacity: 1, offset: .5 }, { transform: "none", opacity: 1 }], 360);
-  stk.forEach((s, i) => {
-    s.firstElementChild.addEventListener("load", () => stelle(s, plaetze[i]), { once: true });   // kam das Bild erst später
+  let frei = performance.now() + 180;   // ab wann der nächste Snack fallen darf
+  stk.forEach(async (s, i) => {
+    if (!await snacks[i] || !el.isConnected) return;
+    const delay = Math.max(0, frei - performance.now()); frei = Math.max(frei, performance.now()) + 110;
+    s.classList.add("da");
     const grad = stelle(s, plaetze[i]), w = grad * Math.PI / 180, weg = h => `translate(${h * Math.sin(w)}px,${h * Math.cos(w)}px)`, h = el.offsetWidth * .55;   // senkrecht fallen, obwohl das Bild gedreht ist
     const lauf = bewege(s.firstElementChild, [
       { transform: weg(-h), opacity: 0, easing: "cubic-bezier(.5,0,.9,.6)" }, { opacity: 1, offset: .25 },
       { transform: weg(h * .05), offset: .62, easing: "ease-out" }, { transform: weg(-h * .035), offset: .8, easing: "ease-in-out" }, { transform: "none" }], 480);
     if (!lauf) return;
-    lauf.effect.updateTiming({ delay: 180 + i * 110, fill: "backwards", easing: "linear" });
+    lauf.effect.updateTiming({ delay, fill: "backwards", easing: "linear" });
     // Die Tüte gibt bei jedem Snack kurz nach
-    bt.animate([{ transform: "none" }, { transform: "scale(1.012,.98)" }, { transform: "none" }], { duration: 170, delay: 180 + i * 110 + 290, easing: "ease-out", composite: "add" });
+    bt.animate([{ transform: "none" }, { transform: "scale(1.012,.98)" }, { transform: "none" }], { duration: 170, delay: delay + 290, easing: "ease-out", composite: "add" });
   });
 }

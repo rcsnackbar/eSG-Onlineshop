@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-globalThis.document = { documentElement: { dataset: {} } };   // ui.js lädt daten.js, das die Seite erwartet
+globalThis.document = { documentElement: { dataset: {} }, addEventListener() {} };   // ui.js lädt daten.js, das die Seite erwartet
 const { alsCsv, beginn, beispielZeilen, ende, rechne } = await import("../js/auswertung.js");
 const { ALLERGENE, SORTIMENT, stuecke } = await import("../js/sortiment.js");
 const { readdirSync, readFileSync, statSync } = await import("node:fs");
