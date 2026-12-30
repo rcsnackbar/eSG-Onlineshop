@@ -46,6 +46,14 @@ test("Datenbank", { skip }, async t => {
     assert.equal(start.produkte.length, 40);
     assert.equal(start.fenster.schluss, abholfenster(jetztLokal(), festeSchliessungen()).schluss);
   });
+  await t.test("Vorstand sieht alles, ändert aber keine freien Tage und Zugänge", () => {
+    const c = ruf("person_anlegen", admin, "Vera Vorstand"), i = id("Vera Vorstand");
+    ruf("rolle", admin, i, "vorstand");
+    const v = ruf("team_anmelden", "Vera Vorstand", c); assert.equal(v.rolle, "vorstand");
+    for (const [f, ...a] of [["team"], ["team_start"], ["personen"], ["auswertung", "2020-01-01"]]) assert.ok(ruf(f, v.token, ...a), f);
+    for (const [f, ...a] of [["person_anlegen", "Neu Neu"], ["code_neu", i], ["rolle", i, "admin"], ["person_loeschen", id("Tim Team")], ["schliessung_loeschen", uuid()]]) scheitert(() => ruf(f, v.token, ...a), /Berechtigung/);
+    ruf("person_loeschen", admin, i);
+  });
   await t.test("Tabellen und interne Funktionen sind von außen gesperrt", () => {
     for (const q of ["select * from shop.bestellungen", "select * from shop.personen", "select shop.admin_anlegen('x')"])
       scheitert(() => sql(`set role anon; ${q}`), /permission denied/);

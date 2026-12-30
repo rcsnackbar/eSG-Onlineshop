@@ -15,7 +15,7 @@ const nr = () => crypto.randomUUID();
 const leer = () => ({
   produkte: SORTIMENT.map(p => ({ ...p })),
   schliessungen: festeSchliessungen().map(s => ({ id: nr(), ...s })),
-  personen: [["Admin", "Riegel-Pause-Blau-58", "admin"], ["Verwaltung", "2000", "team"]]
+  personen: [["Admin", "Riegel-Pause-Blau-58", "admin"], ["Verwaltung", "2000", "team"], ["Vorstand", "3000", "vorstand"]]
     .map(([name, code, rolle]) => ({ id: nr(), name, code, rolle })),
   sitzungen: {},   // Token → {person} für das Team, {name, klasse} für Schüler
   bestellungen: [],
@@ -31,7 +31,7 @@ function laden() {
 }
 const sichern = () => { try { localStorage.setItem(ORT, JSON.stringify(speicher)); } catch { /* privater Modus */ } };
 
-function person(d, token, rollen = ["team", "admin"]) {
+function person(d, token, rollen = TEAM) {
   const p = d.personen.find(x => x.id === d.sitzungen[token]?.person);
   if (!p) throw new Fehler("Bitte melde dich neu an.", "P0401");
   if (!rollen.includes(p.rolle)) throw new Fehler("Dafür fehlt dir die Berechtigung.", "P0403");
@@ -42,7 +42,7 @@ function gast(d, token) {
   if (!s?.name) throw new Fehler("Bitte melde dich neu an.", "P0401");
   return s;
 }
-const TEAM = ["team", "admin"], ADMIN = ["admin"];
+const TEAM = ["team", "vorstand", "admin"], ADMIN = ["admin"], ALLES = ["vorstand", "admin"];   // der Vorstand sieht alles
 function anderePerson(d, token, id) {
   if (person(d, token, ADMIN).id === id) throw new Fehler("Das geht nicht mit dem eigenen Konto.", "P0001");
   return d.personen.find(p => p.id === id);
@@ -232,7 +232,7 @@ const FUNKTIONEN = {
     d.tipp = a.p_produkt ? { produkt: a.p_produkt, cent: a.p_cent, text: a.p_text.trim(), bis: a.p_bis } : null;
   },
   auswertung(d, a) {
-    person(d, a.p_token, ADMIN);
+    person(d, a.p_token, ALLES);
     return d.bestellungen.filter(b => ["abgeholt", "nicht_abgeholt"].includes(b.status) && b.datum >= a.p_von)
       .map(({ datum, pause, status, positionen, summe_cent }) => ({ datum, pause, status, positionen, summe_cent }));
   },
@@ -263,7 +263,7 @@ const FUNKTIONEN = {
     mitProtokoll(d, ich.name, r.id, () => { p ? Object.assign(p, r) : d.produkte.push(r); });
   },
   personen(d, a) {
-    const ich = person(d, a.p_token, ADMIN);
+    const ich = person(d, a.p_token, ALLES);
     return d.personen.map(({ id, name, rolle }) => ({ id, name, rolle, ich: id === ich.id }))
       .sort((x, y) => x.name.localeCompare(y.name, "de"));
   },

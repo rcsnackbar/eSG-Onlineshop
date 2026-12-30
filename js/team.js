@@ -8,7 +8,9 @@ import { ruf, sitzung } from "./daten.js";
 import { $, abmelden, artikel, ersterBesuch, da, datumKurz, datumVoll, esc, eur, frage, frei, gruppiere, klein, kopf, meldung, mitKnopf, nacheinander, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
 
 const ich = sitzung.lesen(), admin = ich?.rolle === "admin";
-const REITER = [["packen", "Packen"], ["ausgabe", "Ausgabe"], ["sortiment", "Artikel"], ["bestand", "Bestand"], ["wuensche", "Wünsche"], ["kalender", "Öffnung"], ...(admin ? [["auswertung", "Auswertung"], ["personen", "Team"]] : [])];
+const alles = admin || ich?.rolle === "vorstand";   // der Vorstand sieht alles, freie Tage und Zugänge ändern nur Admins
+const ROLLEN = [["team", "Team"], ["vorstand", "Vorstand"], ["admin", "Admin"]];
+const REITER = [["packen", "Packen"], ["ausgabe", "Ausgabe"], ["sortiment", "Artikel"], ["bestand", "Bestand"], ["wuensche", "Wünsche"], ["kalender", "Öffnung"], ...(alles ? [["auswertung", "Auswertung"], ["personen", "Team"]] : [])];
 const OFFEN = ["neu", "gepackt"], TEXT = { neu: "Neu", gepackt: "Gepackt", abgeholt: "Abgeholt", nicht_abgeholt: "Nicht abgeholt" };
 let reiter = REITER.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : "packen";
 let best = [], start = null, personen = [], bekannt = null, neueCodes = [];
@@ -37,13 +39,13 @@ let lauf = 0, neuester = 0;
 /* kurz: nur Bestellungen, das reicht beim regelmäßigen Nachsehen. Sortiment und Wünsche ändern sich selten. */
 async function laden(kurz = false) {
   const n = ++lauf;
-  const [b, nd, ...rest] = await Promise.all([ruf("team"), ruf("nicht_abgeholt"), ...(kurz ? [] : [ruf("team_start"), ruf("team_wuensche"), admin ? ruf("personen") : []])]);
+  const [b, nd, ...rest] = await Promise.all([ruf("team"), ruf("nicht_abgeholt"), ...(kurz ? [] : [ruf("team_start"), ruf("team_wuensche"), alles ? ruf("personen") : []])]);
   if (n > neuester) {   // eine ältere Antwort, die später ankommt, überschreibt nichts
     neuester = n; best = b; nichtDa = nd;
     for (const x of best) if (unterwegs.has(x.id)) { x.sicher = x.status; x.status = unterwegs.get(x.id); }
   }
   if (!kurz) { [start, wuensche, personen] = rest; verknuepfe(start.produkte); }
-  if (admin && reiter === "auswertung") await ladeZeilen();
+  if (alles && reiter === "auswertung") await ladeZeilen();
   if (reiter === "sortiment" && teil === "verlauf") verlauf = await ruf("verlauf");
   for (const id in gehakt) if (!best.some(b => b.id === id && b.status === "neu")) delete gehakt[id];
   merkeHaken();
@@ -194,7 +196,7 @@ const ANSICHT = {
   },
   kalender() {
     const eigen = start.schliessungen.filter(s => s.art === "eigen"), fest = ohneDoppelte(start.schliessungen).filter(s => s.art !== "eigen");
-    const zeile = s => `<div class="best"><div><b>${esc(s.name)}</b><br>${zeitraum(s)}${s.pausen ? `, nur ${s.pausen.join(". und ")}. Pause` : ""}</div>${s.art === "eigen" ? `<button class="link" data-szu="${s.id}">Entfernen</button>` : ""}</div>`;
+    const zeile = s => `<div class="best"><div><b>${esc(s.name)}</b><br>${zeitraum(s)}${s.pausen ? `, nur ${s.pausen.join(". und ")}. Pause` : ""}</div>${admin && s.art === "eigen" ? `<button class="link" data-szu="${s.id}">Entfernen</button>` : ""}</div>`;
     const knapp = plusTage(jetztLokal().slice(0, 10), 180) > KALENDER_BIS;
     const offen = best.filter(b => OFFEN.includes(b.status)).length;
     const schliessen = start.pause ? "" : `<div class="card"><h2>Shop pausieren</h2><p class="klein-text" style="margin-bottom:14px">Zum Beispiel wenn ihr krank seid oder auf Klassenfahrt. Alle sehen dann, dass die eSG geschlossen hat, und können nichts bestellen.${offen ? ` ${offen === 1 ? "Eine Bestellung ist" : `${offen} Bestellungen sind`} noch offen und ${offen === 1 ? "bleibt" : "bleiben"} bestehen.` : ""}</p>
@@ -203,24 +205,25 @@ const ANSICHT = {
         <button class="btn">Shop schließen</button><p class="fehler" id="e-pause" role="alert"></p></form></div>`;
     const plaetze = `<div class="card"><h2>Bestellungen pro Pause</h2><p class="klein-text" style="margin-bottom:14px">So viele Bestellungen können in einer Pause abgeholt werden. Ist eine Pause voll, kann man sie im Shop nicht mehr wählen. Leer lassen heißt: keine Grenze.</p>
       <form id="f-grenze" novalidate><div class="zeile"><input class="zahl" id="gr" aria-label="Höchstens so viele Bestellungen pro Pause" type="number" inputmode="numeric" min="1" max="999" step="1" value="${start.max_pause ?? ""}"><button class="btn">Speichern</button></div><p class="fehler" id="e-grenze" role="alert"></p></form></div>`;
-    if (!admin) return plaetze + schliessen;
+    if (!alles) return plaetze + schliessen;
     return `${plaetze}${schliessen}${knapp ? `<div class="hinweis">Der Ferienkalender reicht nur bis ${datumVoll(KALENDER_BIS)}. Danach sind keine Bestellungen möglich, bis neue Ferientermine eingetragen sind (siehe README).</div>` : ""}
-      <div class="card"><h2>Freien Tag eintragen</h2><p class="klein-text" style="margin-bottom:14px">Für bewegliche Ferientage, Studientage, Ausflüge oder wenn das Bistro zu hat. An diesen Terminen kann niemand etwas abholen. Entfällt die Pause, in der ihr sonst packt, verschiebt sich auch der Bestellschluss.</p>
+      ${admin ? `<div class="card"><h2>Freien Tag eintragen</h2><p class="klein-text" style="margin-bottom:14px">Für bewegliche Ferientage, Studientage, Ausflüge oder wenn das Bistro zu hat. An diesen Terminen kann niemand etwas abholen. Entfällt die Pause, in der ihr sonst packt, verschiebt sich auch der Bestellschluss.</p>
       <form id="f-frei" novalidate><div class="felder"><div><label for="s-n">Bezeichnung</label><input id="s-n" maxlength="60" placeholder="z. B. Studientag"></div>
         <div><label for="s-v">Von</label><input type="date" id="s-v" min="${jetztLokal().slice(0, 10)}"></div><div><label for="s-b">Bis (optional)</label><input type="date" id="s-b"></div></div>
         <div class="wahl" role="group" aria-label="Welche Pausen fallen aus?"><span>Fällt aus:</span>${Object.keys(PAUSEN).map(p => `<label><input type="checkbox" name="s-p" value="${p}" checked> ${p}. Pause</label>`).join("")}</div>
-        <button class="btn">Eintragen</button><p class="fehler" id="e-frei" role="alert"></p></form></div>
-      <div class="card"><h2>Eigene freie Tage</h2>${eigen.map(zeile).join("") || '<p class="klein-text">Noch keine eingetragen. Trag am besten gleich die beweglichen Ferientage der Schule ein.</p>'}</div>
+        <button class="btn">Eintragen</button><p class="fehler" id="e-frei" role="alert"></p></form></div>` : ""}
+      <div class="card"><h2>Eigene freie Tage</h2>${eigen.map(zeile).join("") || `<p class="klein-text">Noch keine eingetragen.${admin ? " Trag am besten gleich die beweglichen Ferientage der Schule ein." : ""}</p>`}</div>
       <div class="card"><h2>Ferien und Feiertage in Rheinland-Pfalz</h2><p class="klein-text" style="margin-bottom:12px">Automatisch berücksichtigt, die nächsten 12 Monate.</p>${fest.map(zeile).join("")}</div>`;
   },
   personen() {
+    if (!admin) return `<div class="card"><h2>Team</h2><p class="klein-text" style="margin-bottom:14px">Zugänge und Codes ändert ein Admin.</p>${personen.map(p => `<div class="best"><div><b>${esc(p.name)}</b>${p.ich ? ' <span class="st">Du</span>' : ""}</div><span>${ROLLEN.find(([r]) => r === p.rolle)[1]}</span></div>`).join("")}</div>`;
     return (neueCodes.length ? `<div class="hinweis"><b>Neue Codes. Sie sind nur jetzt sichtbar.</b> Kopiere sie und gib sie weiter.
         ${neueCodes.map(c => `<div class="row" style="margin:6px 0 0"><span>${esc(c.name)}</span><b style="letter-spacing:.1em">${esc(c.code)}</b></div>`).join("")}
         <div class="akt" style="margin-top:12px"><button class="btn klein" id="c-kop">Liste kopieren</button><button class="btn klein ghost" id="c-weg">Erledigt, ausblenden</button></div></div>` : "") +
       `<div class="card"><h2>Teammitglied hinzufügen</h2><p class="klein-text" style="margin-bottom:14px">Nur wer hier steht, kommt mit Name und Code in den Teambereich. Schüler brauchen kein Konto.</p>
         <form id="f-pers" novalidate><label for="pn">Name</label><input id="pn" maxlength="60" autocomplete="off"><button class="btn">Hinzufügen und Code erzeugen</button><p class="fehler" id="e-pers" role="alert"></p></form></div>
       <div class="card"><h2>Team</h2>${personen.map(p => `<div class="pz" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(p.name)}</b>${p.ich ? ' <span class="st">Du</span>' : ""}</div>
-        ${p.ich ? "<span>Admin</span>" : `<div class="akt"><select data-rolle="${p.id}" aria-label="Rolle von ${esc(p.name)}">${[["team", "Team"], ["admin", "Admin"]].map(([r, t]) => `<option value="${r}" ${r === p.rolle ? "selected" : ""}>${t}</option>`).join("")}</select>
+        ${p.ich ? "<span>Admin</span>" : `<div class="akt"><select data-rolle="${p.id}" aria-label="Rolle von ${esc(p.name)}">${ROLLEN.map(([r, t]) => `<option value="${r}" ${r === p.rolle ? "selected" : ""}>${t}</option>`).join("")}</select>
           <button class="btn klein ghost" data-neu="${p.id}">Neuer Code</button><button class="btn klein ghost" data-pweg="${p.id}">Entfernen</button></div>`}</div>`).join("")}</div>`;
   },
 };
@@ -576,6 +579,7 @@ function login(text = "") {
       <label class="merken"><input type="checkbox" id="tm"><span>7 Tage angemeldet bleiben<small>Nur auf deinem eigenen Gerät ankreuzen</small></span></label>
       <button class="btn voll">Anmelden</button><p class="fehler" id="e-login" role="alert">${esc(text)}</p>
       ${TESTBETRIEB ? '<p class="klein-text"><b>Testkonto:</b> „Verwaltung“ mit Code 2000. Für „Admin“ brauchst du das Passwort.</p>' : ""}
+      <p class="schloss"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M8 11V7.5a4 4 0 0 1 8 0V11"/><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/></svg>Verschlüsselt</p>
       <p class="klein-text"><a href="index.html">Zurück zum Shop</a></p>
     </form></div></section>`;
   nurAnmeldung(true);

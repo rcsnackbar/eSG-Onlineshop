@@ -382,3 +382,7 @@ dialog{background:#fff}
 .rollt{display:inline-block;overflow:hidden;overflow:clip;vertical-align:bottom}
 .zf{display:inline-block;position:relative}
 .zf::before{content:attr(data-alt);position:absolute;left:0;bottom:100%}.zf.ab::before{bottom:auto;top:100%}
+
+/* Hinweis „Verschlüsselt“ auf der Anmeldeseite des Teams */
+.schloss{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px 0;padding:10px 14px;border-radius:12px;background:#E6F2EB;color:#1F6B43;font-weight:700}
+.schloss svg{width:20px;height:20px;flex:none}
