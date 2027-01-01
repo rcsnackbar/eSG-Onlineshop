@@ -307,6 +307,37 @@ test("Datenbank", { skip }, async t => {
     for (const [f, ...a] of [["auswertung", "2020-01-01"], ["personen"], ["sicherung"], ["person_anlegen", "X Y"], ["code_neu", i], ["rolle", i, "admin"], ["person_loeschen", i], ["schliessung_loeschen", uuid()], ["schliessung_anlegen", "2027-02-01", "2027-02-01", "X", null]])
       scheitert(() => ruf(f, tina, ...a), /Berechtigung/);
   });
+  await t.test("Angriff: andere unter ihrem Namen aussperren, Wünsche ausspähen, erfundene Bestellungen", () => {
+    ruf("grenze", admin, 50);
+    const echt = ruf("anmelden", "Nora Name", "6a").token, falsch = ruf("anmelden", "Nora Name", "6a").token, c = 2 * artikel("mm-peanut").cent;
+    const neu = s => ruf("bestellen", s, uuid(), pos, z.datum, z.pause, c), viele = Array.from({ length: 5 }, () => neu(falsch));
+    scheitert(() => neu(falsch), /schon 5 offene/);
+    assert.equal(neu(echt).status, "neu");
+    ruf("wunsch", echt, "Geheimer Wunsch");
+    assert.match(JSON.stringify(ruf("wuensche", echt)), /Geheimer/); assert.doesNotMatch(JSON.stringify(ruf("wuensche", falsch)), /Geheimer/);
+    // Das Team storniert, der Platz wird frei
+    const offen = +sql(`select count(*) from shop.bestellungen where datum = '${z.datum}' and pause = ${z.pause} and status <> 'storniert'`);
+    ruf("grenze", admin, offen); scheitert(() => neu(echt), /voll/);
+    const team = ruf("team_anmelden", "Tom Team", ruf("person_anlegen", admin, "Tom Team")).token;
+    ruf("status", team, viele[0].id, "storniert"); assert.equal(neu(echt).status, "neu");
+    ruf("status", team, viele[1].id, "abgeholt"); scheitert(() => ruf("status", team, viele[1].id, "storniert"), /nicht mehr stornieren/);
+    ruf("grenze", admin, 50);
+    sql("delete from shop.bestellungen where name = 'Nora Name'");
+  });
+  await t.test("Angriff aus dem Team: Schlüssel über Fehlermeldung, Tüte in sich selbst, Steuerzeichen", () => {
+    const ohne = (fn, muster) => assert.throws(fn, e => { assert.match(String(e.stderr), muster); assert.doesNotMatch(String(e.stderr), /Failing row|\\x[0-9a-f]{20}|\$2a\$/); return true; });
+    const team = ruf("team_anmelden", "Tea Team", ruf("person_anlegen", admin, "Tea Team")).token;
+    ohne(() => ruf("pause", team, true, "x".repeat(201), null), /200 Zeichen/); ohne(() => ruf("pause", team, null, "x", null), /200 Zeichen/);
+    ohne(() => ruf("rolle", admin, id("Tea Team"), "chef"), /Rolle/);
+    const p = { id: "test-eins", name: "\t=1+1\n Keks", cent: 100, kategorie: "Snacks", bild: "", inhalt: null };
+    ruf("produkt_speichern", team, p); assert.equal(artikel("test-eins").name, "=1+1 Keks");
+    ohne(() => ruf("produkt_speichern", team, { ...p, inhalt: ["test-eins", "mm-peanut"] }), /keine Snack-Tüte/);
+    ohne(() => ruf("produkt_speichern", team, { ...p, id: "constructor" }), /Kennung/);
+    ruf("produkt_speichern", team, { ...p, id: "test-tuete", inhalt: ["test-eins", "mm-peanut"] });
+    ohne(() => ruf("produkt_speichern", team, { ...p, id: "test-tuete" }), /keine Snack-Tüte/);
+    ruf("produkt_speichern", team, { ...p, id: "test-tuete", cent: 90, inhalt: ["test-eins", "mm-crispy"] });   // ändern geht weiter
+    ruf("produkt_loeschen", team, "test-tuete"); ruf("produkt_loeschen", team, "test-eins");
+  });
   await t.test("Anmeldeversuche: nach 10 falschen Codes Pause, andere Anschlüsse und bekannte Geräte nicht betroffen", () => {
     const c = ruf("person_anlegen", admin, "Rosa Rate"), lang = von("2.2.2.2", "team_anmelden", "Rosa Rate", c, true);
     assert.match(lang.geraet, /^[0-9a-f]{64}$/); assert.equal(von("2.2.2.2", "team_anmelden", "Rosa Rate", c, false).geraet, null);

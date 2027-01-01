@@ -149,7 +149,7 @@ const FUNKTIONEN = {
     if (summe_cent !== a.p_summe) throw new Fehler("Ein Preis hat sich geändert. Bitte prüfe deinen Warenkorb.", "P0001");
     if (summe_cent < CONFIG.MIN_CENT) throw new Fehler("Der Mindestbestellwert ist nicht erreicht.", "P0001");
     if (summe_cent > CONFIG.MAX_CENT) throw new Fehler("Der Höchstbestellwert ist überschritten.", "P0001");
-    if (d.bestellungen.filter(b => norm(b.name) === norm(p.name) && norm(b.klasse) === norm(p.klasse) && b.status === "neu").length >= 5) throw new Fehler("Unter diesem Namen gibt es schon 5 offene Bestellungen.", "P0001");
+    if (d.bestellungen.filter(b => b.token === a.p_token && b.status === "neu").length >= 5) throw new Fehler("Du hast schon 5 offene Bestellungen.", "P0001");
     const f = abholfenster(jetztLokal(), d.schliessungen);
     if (!f.zeiten.some(z => z.datum === a.p_datum && z.pause === a.p_pause)) throw new Fehler("Diese Abholzeit ist nicht mehr wählbar. Bitte such dir eine neue aus.", "P0409");
     const spaeter = stuecke(positionen).map(x => d.produkte.find(y => y.id === x.id)).find(x => x.ab > a.p_datum);
@@ -168,14 +168,14 @@ const FUNKTIONEN = {
   },
   wuensche(d, a) {
     const ich = wer(gast(d, a.p_token));
-    return d.wuensche.filter(w => w.frei || w.von === ich)
+    return d.wuensche.filter(w => w.frei || w.token === a.p_token)
       .map(w => ({ id: w.id, text: w.text, frei: w.frei, stimmen: w.stimmen.length, meine: w.stimmen.includes(ich) }))
       .sort((x, y) => y.frei - x.frei || nachStimmen(x, y));
   },
   wunsch(d, a) {
     const ich = wer(gast(d, a.p_token)), text = wunschText(d, a.p_text);
     if (d.wuensche.filter(w => w.von === ich && !w.frei).length >= 3) throw new Fehler("Du hast schon 3 Wünsche eingereicht. Warte, bis das Team sie angesehen hat.", "P0001");
-    d.wuensche.push({ id: nr(), text, frei: false, von: ich, stimmen: [ich] });
+    d.wuensche.push({ id: nr(), text, frei: false, von: ich, token: a.p_token, stimmen: [ich] });
   },
   stimme(d, a) {
     const ich = wer(gast(d, a.p_token)), w = d.wuensche.find(x => x.id === a.p_id && x.frei);

@@ -23,7 +23,7 @@ Ferien und gesetzliche Feiertage in Rheinland-Pfalz sind bis April 2030 eingetra
 
 Schülerinnen und Schüler geben nur Name und Klasse ein. Das wird nicht geprüft: Theoretisch kann jemand unter fremdem Namen bestellen. Fremde Bestellungen sehen oder stornieren geht trotzdem nicht, weil jede Bestellung am Gerät hängt, auf dem sie aufgegeben wurde. Der Teambereich zeigt alle Namen und Bestellungen und ist deshalb mit einem Code geschützt.
 
-Team-Codes haben 10 zufällige Zeichen und sind nur als bcrypt-Prüfwert gespeichert. Eine Sperre nach Fehlversuchen gibt es absichtlich nicht: Sonst könnte jeder, der einen Namen kennt, das Team aussperren. Ohne „7 Tage angemeldet bleiben“ endet die Anmeldung beim Schließen des Tabs, nach 30 Minuten ohne Eingabe und spätestens nach 8 Stunden. Verlässt jemand das Team: Konto entfernen, bei einem gemeinsamen Konto unter „Team“ einen neuen Code erzeugen.
+Team-Codes haben 10 zufällige Zeichen und sind nur als bcrypt-Prüfwert gespeichert. Fehlversuche sind je Internetanschluss begrenzt, siehe „Anmeldeversuche“ unten. Ohne „7 Tage angemeldet bleiben“ endet die Anmeldung beim Schließen des Tabs, nach 30 Minuten ohne Eingabe (auch wenn der Tab danach wieder geöffnet wird) und spätestens nach 8 Stunden. Verlässt jemand das Team: Konto entfernen, bei einem gemeinsamen Konto unter „Team“ einen neuen Code erzeugen.
 
 ## Regeln im Shop
 
@@ -34,6 +34,7 @@ Team-Codes haben 10 zufällige Zeichen und sind nur als bcrypt-Prüfwert gespeic
 - **Preise:** Aktionen laufen, bis das Team sie beendet. Der Snack der Woche endet von selbst. Der Vergleichspreis einer Snack-Tüte ist die Summe der einzelnen Artikel.
 - **Erhältlich ab:** Artikel mit einem Datum sind vorher schon bestellbar, abholen kann man sie erst ab diesem Tag. Kinder Bueno startet so am 11.01.2027, das Plakat dazu steht in `js/config.js` unter `PLAKAT`.
 - **Bestand:** Die Zahl trägt das Team von Hand ein, Bestellungen ändern sie nicht. 0 heißt ausverkauft.
+- **Falsche Bestellungen:** Das Team storniert sie unter „Ausgabe“, der Platz in der Pause wird wieder frei. Jede Anmeldung kann höchstens 5 offene Bestellungen haben.
 - **Nicht abgeholt:** Ab 2 Bestellungen in 60 Tagen ist der Name 14 Tage gesperrt. Weil Namen nicht geprüft werden, kann das auch Unschuldige treffen. Das Team hebt die Sperre unter „Ausgabe“ auf. Ausgefallene Termine zählen nicht.
 - **Auswertung:** Zählt nur abgeholte Online-Bestellungen. 60 Tage nach dem Abholtermin löscht die Datenbank jede Bestellung, auch aus der Auswertung. Deshalb Anfang des Monats „Letzter Monat“ als CSV laden und intern ablegen, Namen stehen nicht darin.
 

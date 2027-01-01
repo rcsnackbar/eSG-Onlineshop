@@ -7,7 +7,7 @@ const SCHLUESSEL = document.documentElement.dataset.bereich === "team" ? "rc-sna
 /* Kleiner Zwischenspeicher auf dem Gerät: der letzte Stand ist sofort da, während der neue lädt */
 export const merk = {
   lesen(k) { try { return JSON.parse(localStorage.getItem(`rc-snackbar-merk1-${k}`)); } catch { return null; } },
-  setzen(k, w) { if (TESTBETRIEB) return; try { localStorage.setItem(`rc-snackbar-merk1-${k}`, JSON.stringify(w)); } catch { /* voll oder privater Modus */ } },
+  setzen(k, w) { if (TESTBETRIEB || k === "meine" && sitzung.lesen()?.merken === false) return; try { localStorage.setItem(`rc-snackbar-merk1-${k}`, JSON.stringify(w)); } catch { /* voll oder privater Modus */ } },
   weg(k) { try { localStorage.removeItem(`rc-snackbar-merk1-${k}`); } catch { /* egal */ } },
 };
 // merken: false (Team auf einem fremden Gerät) → nur in diesem Tab, weg beim Schließen
@@ -21,6 +21,9 @@ export const sitzung = {
     } catch { /* privater Modus */ }
   },
 };
+
+// In einem anderen Tab ab- oder umgemeldet? Dann hier nichts Altes stehen lassen.
+globalThis.addEventListener?.("storage", e => { if (e.key === SCHLUESSEL || e.key === null) location.reload(); });
 
 export class Fehler extends Error {
   constructor(text, code) { super(text); this.code = code; }

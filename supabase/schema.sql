@@ -79,6 +79,7 @@ create table shop.wuensche (
   text text not null check (length(text) between 2 and 60),
   frei boolean not null default false,
   von bytea,                         -- Prüfwert aus Name und Klasse, siehe shop.wer(), nach 180 Tagen gelöscht
+  sitzung_id uuid,                   -- Anmeldung, die ihn eingereicht hat. Nur sie sieht ihn vor der Freigabe, denn Namen werden nicht geprüft
   erstellt timestamptz not null default now()
 );
 create unique index on shop.wuensche (lower(text));
@@ -457,8 +458,9 @@ begin
   if s <> p_summe then raise exception 'Ein Preis hat sich geändert. Bitte prüfe deinen Warenkorb.'; end if;
   if s < e.min_cent then raise exception 'Der Mindestbestellwert ist nicht erreicht.'; end if;
   if s > e.max_cent then raise exception 'Der Höchstbestellwert ist überschritten.'; end if;
-  if (select count(*) from shop.bestellungen where lower(name) = lower(r.name) and lower(klasse) = lower(r.klasse) and status = 'neu') >= 5 then
-    raise exception 'Unter diesem Namen gibt es schon 5 offene Bestellungen.'; end if;
+  -- Zählt je Anmeldung, nicht je Name: Sonst könnte man andere mit 5 Bestellungen unter ihrem Namen aussperren
+  if (select count(*) from shop.bestellungen where sitzung_id = r.id and status = 'neu') >= 5 then
+    raise exception 'Du hast schon 5 offene Bestellungen.'; end if;
   select * into fenster from shop.abholfenster(shop.jetzt()) a where a.datum = p_datum and a.pause = p_pause;
   if fenster.datum is null then
     raise exception 'Diese Abholzeit ist nicht mehr wählbar. Bitte such dir eine neue aus.' using errcode = 'P0409'; end if;
@@ -487,22 +489,22 @@ end $$;
 -- Freigegebene Wünsche und die eigenen, die noch auf das Team warten
 create function public.shop_wuensche(p_token text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare ich bytea := shop.wer(shop.gast(p_token));
+declare r shop.sitzungen := shop.gast(p_token); ich bytea := shop.wer(r);
 begin
   return (select coalesce(jsonb_agg(to_jsonb(x) order by x.frei desc, x.stimmen desc, x.text), '[]') from (
     select w.id, w.text, w.frei, (select count(*) from shop.stimmen s where s.wunsch = w.id) as stimmen,
            exists (select 1 from shop.stimmen s where s.wunsch = w.id and s.wer = ich) as meine
-      from shop.wuensche w where w.frei or w.von = ich) x);
+      from shop.wuensche w where w.frei or w.sitzung_id = r.id) x);
 end $$;
 
 create function public.shop_wunsch(p_token text, p_text text) returns void
 language plpgsql volatile security definer set search_path = '' as $$
-declare ich bytea := shop.wer(shop.gast(p_token)); t text := regexp_replace(trim(coalesce(p_text,'')), '\s+', ' ', 'g'); i uuid;
+declare r shop.sitzungen := shop.gast(p_token); ich bytea := shop.wer(r); t text := regexp_replace(trim(coalesce(p_text,'')), '\s+', ' ', 'g'); i uuid;
 begin
   if length(t) not between 2 and 60 then raise exception 'Bitte schreib in höchstens 60 Zeichen, was du dir wünschst.'; end if;
   if (select count(*) from shop.wuensche where von = ich and not frei) >= 3 then
     raise exception 'Du hast schon 3 Wünsche eingereicht. Warte, bis das Team sie angesehen hat.'; end if;
-  insert into shop.wuensche (text, von) values (t, ich) on conflict do nothing returning id into i;
+  insert into shop.wuensche (text, von, sitzung_id) values (t, ich, r.id) on conflict do nothing returning id into i;
   if i is null then raise exception 'Diesen Wunsch gibt es schon.'; end if;
   insert into shop.stimmen (wunsch, wer) values (i, ich);
 end $$;
@@ -540,9 +542,10 @@ create function public.shop_status(p_token text, p_id uuid, p_status text) retur
 language plpgsql volatile security definer set search_path = '' as $$
 begin
   perform shop.person(p_token, array['team','admin']);
-  if p_status is null or p_status not in ('neu','gepackt','abgeholt','nicht_abgeholt') then raise exception 'Unbekannter Status.'; end if;
-  update shop.bestellungen set status = p_status where id = p_id and status <> 'storniert';
-  if not found then raise exception 'Diese Bestellung wurde storniert.'; end if;
+  -- storniert: falsche oder erfundene Bestellung, der Platz in der Pause wird wieder frei
+  if p_status is null or p_status not in ('neu','gepackt','abgeholt','nicht_abgeholt','storniert') then raise exception 'Unbekannter Status.'; end if;
+  update shop.bestellungen set status = p_status where id = p_id and status <> 'storniert' and (p_status <> 'storniert' or status in ('neu','gepackt'));
+  if not found then raise exception '%', case when p_status = 'storniert' then 'Diese Bestellung lässt sich nicht mehr stornieren.' else 'Diese Bestellung wurde storniert.' end; end if;
 end $$;
 
 -- Shop pausieren und wieder öffnen
@@ -550,6 +553,8 @@ create function public.shop_pause(p_token text, p_an boolean, p_text text, p_bis
 language plpgsql volatile security definer set search_path = '' as $$
 begin
   perform shop.person(p_token, array['team','admin']);
+  -- Vorher prüfen: Die Fehlermeldung einer verletzten Tabellenregel würde die ganze Zeile verraten, auch „geheim“
+  if p_an is null or length(trim(p_text)) > 200 then raise exception 'Der Hinweis darf höchstens 200 Zeichen haben.'; end if;
   update shop.einstellungen set pause_an = p_an, pause_text = trim(coalesce(p_text, '')), pause_bis = p_bis where id;
 end $$;
 
@@ -642,12 +647,16 @@ create function public.shop_produkt_speichern(p_token text, p_produkt jsonb) ret
 language plpgsql volatile security definer set search_path = '' as $$
 begin
   perform shop.person(p_token, array['team','admin']);
+  if p_produkt->>'id' = 'constructor' then raise exception 'Diese Kennung geht nicht.'; end if;   -- hat in JavaScript eine eigene Bedeutung
+  -- Sonst könnte eine Tüte sich selbst enthalten, daran bliebe der Shop hängen
+  if exists (select 1 from shop.produkte p where p.id = p_produkt->>'id' and (p.inhalt is null) <> (nullif(p_produkt->'inhalt', 'null') is null)) then
+    raise exception 'Aus einem Artikel lässt sich keine Snack-Tüte machen und umgekehrt. Leg ihn neu an.'; end if;
   if (p_produkt->>'aktion_cent')::int >= (p_produkt->>'cent')::int then raise exception 'Der Aktionspreis muss unter dem normalen Preis liegen.'; end if;
   if exists (select 1 from jsonb_array_elements_text(nullif(p_produkt->'inhalt', 'null')) x
       where not exists (select 1 from shop.produkte p where p.id = x and p.inhalt is null)) then
     raise exception 'In eine Tüte passen nur einzelne Artikel aus dem Sortiment.'; end if;
   insert into shop.produkte (id, name, cent, kategorie, bild, aktion, aktion_cent, ab, inhalt)
-  values (p_produkt->>'id', trim(p_produkt->>'name'), (p_produkt->>'cent')::int, trim(p_produkt->>'kategorie'),
+  values (p_produkt->>'id', trim(regexp_replace(p_produkt->>'name', '\s+', ' ', 'g')), (p_produkt->>'cent')::int, trim(regexp_replace(p_produkt->>'kategorie', '\s+', ' ', 'g')),
           coalesce(p_produkt->>'bild',''), coalesce((p_produkt->>'aktion')::boolean, false), (p_produkt->>'aktion_cent')::int, (p_produkt->>'ab')::date,
           (select array_agg(distinct x) from jsonb_array_elements_text(nullif(p_produkt->'inhalt', 'null')) x))
   on conflict (id) do update set name = excluded.name, cent = excluded.cent, kategorie = excluded.kategorie,
@@ -779,6 +788,7 @@ create function public.shop_rolle(p_token text, p_id uuid, p_rolle text) returns
 language plpgsql volatile security definer set search_path = '' as $$
 begin
   perform shop.andere_person(p_token, p_id);
+  if p_rolle is null or p_rolle not in ('team','vorstand','admin') then raise exception 'Diese Rolle gibt es nicht.'; end if;
   update shop.personen set rolle = p_rolle where id = p_id;
   delete from shop.sitzungen where person_id = p_id;
 end $$;
@@ -820,7 +830,7 @@ begin
     'schliessungen', (select coalesce(jsonb_agg(to_jsonb(x) order by von), '[]') from shop.schliessungen x),
     'produkte', (select coalesce(jsonb_agg(to_jsonb(x) order by sort, id), '[]') from shop.produkte x),
     'tipp', (select coalesce(jsonb_agg(to_jsonb(x)), '[]') from shop.tipp x),
-    'wuensche', (select coalesce(jsonb_agg(to_jsonb(x) - 'von' order by erstellt, id), '[]') from shop.wuensche x),
+    'wuensche', (select coalesce(jsonb_agg(to_jsonb(x) - array['von','sitzung_id'] order by erstellt, id), '[]') from shop.wuensche x),
     'bestellungen', (select coalesce(jsonb_agg(to_jsonb(x) - array['sitzung_id','geschenk'] || '{"name": "", "klasse": ""}' order by datum, id), '[]')
       from shop.bestellungen x where status in ('abgeholt','nicht_abgeholt')));
 end $$;
