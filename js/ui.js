@@ -4,6 +4,12 @@ import { jetztLokal, plusTage, wochentag } from "./kalender.js";
 import { ruf, sitzung } from "./daten.js";
 import { AB, wennsDauert } from "./laden.js";
 
+// In eine fremde Seite eingebettet könnte man jemanden unbemerkt auf Knöpfe klicken lassen. Die Testversion darf eingebettet sein.
+if (!TESTBETRIEB && globalThis.top !== globalThis.self) {
+  document.body.innerHTML = `<p style="padding:24px"><a href="${location.pathname}" target="_blank" rel="noopener">Snackbar in einem eigenen Fenster öffnen</a></p>`;
+  throw new Error("Eingebettet");
+}
+
 export const $ = id => document.getElementById(id);
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 /* Bilder aus bilder/ gibt es auch klein in bilder/klein/. Der Browser lädt nur die Größe, die zum Bildschirm passt. Eigene Fotos (data:) sind schon klein. */
@@ -38,7 +44,7 @@ export function verknuepfe(produkte) {
 }
 
 /* wie Object.groupBy, das ältere iPads noch nicht kennen */
-export const gruppiere = (liste, f) => { const g = {}; for (const x of liste) (g[f(x)] ??= []).push(x); return g; };
+export const gruppiere = (liste, f) => { const g = Object.create(null); for (const x of liste) (g[f(x)] ??= []).push(x); return g; };
 
 let uhr;
 export function meldung(text) {
@@ -80,8 +86,9 @@ export function kopf() {
   $("test").classList.toggle("hidden", !TESTBETRIEB);
 }
 export async function abmelden() {
-  await ruf("abmelden").catch(() => {});
-  sitzung.setzen(null);
+  const p_token = sitzung.lesen()?.token ?? "";
+  sitzung.setzen(null);   // zuerst hier weg, falls der Tab bei langsamem WLAN gleich zugeht
+  await ruf("abmelden", { p_token }).catch(() => {});
   try { localStorage.removeItem(ERKLAERT + (document.documentElement.dataset.bereich === "team" ? "team" : "shop")); } catch { /* privater Modus */ }
   location.reload();
 }

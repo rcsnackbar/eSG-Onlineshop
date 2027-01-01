@@ -11,7 +11,7 @@ export const beginn = (wahl, heute) => wahl === "monat" ? `${ende(wahl, heute).s
 const montag = d => plusTage(d, -((wochentag(d) + 6) % 7));
 export function rechne(alle, von, bis) {
   const zeilen = alle.filter(z => z.datum <= bis), da = zeilen.filter(z => z.status === "abgeholt"), umsatz = da.reduce((s, z) => s + z.summe_cent, 0);
-  const verlauf = {}, artikel = {}, pausen = Object.fromEntries(Object.keys(PAUSEN).map(p => [p, 0]));
+  const verlauf = {}, artikel = Object.create(null), pausen = Object.fromEntries(Object.keys(PAUSEN).map(p => [p, 0]));
   for (let d = von; d <= bis; d = plusTage(d, 1)) verlauf[montag(d)] = 0;   // auch Wochen ohne Verkauf zeigen
   for (const z of da) {
     verlauf[montag(z.datum)] = (verlauf[montag(z.datum)] ?? 0) + z.summe_cent;
@@ -54,7 +54,7 @@ export function auswertungHtml(zeilen, wahl, heute, beispiel) {
 
 /* Für Excel: Semikolon und Komma, wie es deutsche Einstellungen erwarten */
 export const alsCsv = zeilen => ["Datum;Pause;Status;Artikel;Menge;Einzelpreis",
-  ...zeilen.flatMap(z => z.positionen.map(x => [z.datum, z.pause, z.status === "abgeholt" ? "abgeholt" : "nicht abgeholt", `"${x.name.replace(/"/g, '""').replace(/^[=+\-@]/, "'$&")}"`, x.menge, (x.cent / 100).toFixed(2).replace(".", ",")].join(";")))].join("\r\n");
+  ...zeilen.flatMap(z => z.positionen.map(x => [z.datum, z.pause, z.status === "abgeholt" ? "abgeholt" : "nicht abgeholt", `"${x.name.replace(/"/g, '""').replace(/^[\s\x00-\x1f]*[=+\-@]/, "'$&")}"`, x.menge, (x.cent / 100).toFixed(2).replace(".", ",")].join(";")))].join("\r\n");
 
 /* Erfundene Verkäufe für die Vorführung, bei jedem Aufruf dieselben */
 export function beispielZeilen(von, heute) {

@@ -21,6 +21,8 @@ test("Zeiträume", () => {
 });
 test("CSV ohne Formeln, Beispieldaten immer gleich", () => {
   assert.match(alsCsv([z("2027-01-12", 1, "abgeholt", pos("=1+1", 1, 150))]), /"'=1\+1";1;1,50$/);
+  for (const v of ["\t", "\r\n ", "\u00a0"]) assert.match(alsCsv([z("2027-01-12", 1, "abgeholt", pos(`${v}=1+1`, 1, 150))]), /;"'/);
+  assert.equal(rechne([z("2027-01-12", 1, "abgeholt", pos("constructor", 1, 150))], "2027-01-12", "2027-01-12").artikel[0].menge, 1);
   assert.deepEqual(beispielZeilen("2026-10-01", "2026-12-29"), beispielZeilen("2026-10-01", "2026-12-29"));
 });
 test("Snack-Tüten sind günstiger als einzeln und bestehen aus Artikeln im Sortiment", () => {

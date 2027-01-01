@@ -82,7 +82,7 @@ function zeichneKonto() {
   $("kontoInfo").textContent = bestellungen.length ? "Hier stehen die Bestellungen, die du auf diesem Gerät aufgegeben hast." : "Hier erscheinen deine Bestellungen, sobald du etwas bestellt hast.";
   $("kontoListe").innerHTML = bestellungen.map(b => {
     const i = STUFEN.findIndex(([s]) => s === b.status), heute = b.datum === jetztLokal().slice(0, 10);
-    const stand = b.entfaellt ? "An diesem Termin ist keine Ausgabe. Frag bitte beim Team nach." : { neu: "Deine Bestellung ist da. Das Team packt sie zum nächsten Packtermin.", gepackt: heute ? "Liegt bereit. Hol sie heute im Bistro ab." : `Ist gepackt und liegt am ${tagName(b.datum)} für dich bereit.`, abgeholt: "Abgeholt und bezahlt.", nicht_abgeholt: "Diese Bestellung wurde nicht abgeholt.", storniert: "Diese Bestellung hast du storniert." }[b.status];
+    const stand = b.entfaellt ? "An diesem Termin ist keine Ausgabe. Frag bitte beim Team nach." : { neu: "Deine Bestellung ist da. Das Team packt sie zum nächsten Packtermin.", gepackt: heute ? "Liegt bereit. Hol sie heute im Bistro ab." : `Ist gepackt und liegt am ${tagName(b.datum)} für dich bereit.`, abgeholt: "Abgeholt und bezahlt.", nicht_abgeholt: "Diese Bestellung wurde nicht abgeholt.", storniert: "Diese Bestellung wurde storniert." }[b.status];
     return `<details class="konto" data-b="${b.id}" ${b.id === aufgeklappt ? "open" : ""}><summary><span><b>${esc(tagName(b.datum))}</b><br><small>${b.pause}. Pause, ${PAUSEN[b.pause].von} Uhr · ${eur(b.summe_cent)}</small></span><span class="st ${b.entfaellt ? "warn" : b.status}">${b.entfaellt ? "Fällt aus" : STATUS[b.status]}</span></summary>
       ${i >= 0 && !b.entfaellt ? `<ol class="weg" aria-hidden="true">${STUFEN.map(([, t], j) => `<li class="${j <= i ? "ja" : ""}">${t}</li>`).join("")}</ol>` : ""}
       <p>${esc(stand)}</p>
@@ -92,7 +92,7 @@ function zeichneKonto() {
 }
 function kontoAuf(id) {
   aufgeklappt = id ?? bestellungen[0]?.id; zeichneKonto(); $("konto").showModal(); $("kontoT").focus();
-  ladeMeine().catch(() => {});   // Stand auffrischen
+  ladeMeine().catch(wennAbgelaufen);   // Stand auffrischen
 }
 $("kontoAuf").onclick = () => kontoAuf();
 $("kontoZu").onclick = () => $("konto").close();
@@ -103,8 +103,12 @@ $("kontoListe").addEventListener("click", async e => {
   if (storno && await frage("Diese Bestellung wirklich stornieren?", "Stornieren"))
     if (await mitKnopf(t, async () => { await ruf("stornieren", { p_id: storno }); await ladeMeine(); })) meldung("Bestellung storniert.");
 });
+/* Anmeldung abgelaufen: neu laden, damit von der vorigen Person nichts stehen bleibt */
+const NEU_AN = "rc-snackbar-neu-an";
+function abgelaufen() { sitzung.setzen(null); try { sessionStorage.setItem(NEU_AN, "1"); } catch { /* egal */ } location.reload(); }
+const wennAbgelaufen = e => { if (e.code === "P0401") abgelaufen(); };
 /* Zurück im Shop, zum Beispiel in der Pause: gleich den neuen Stand zeigen */
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("v-shop").classList.contains("hidden")) ladeMeine().catch(() => {}); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("v-shop").classList.contains("hidden")) ladeMeine().catch(wennAbgelaufen); });
 async function betreten() {
   kopf();
   let platz = false;   // graue Vorschau in der Form des Shops, nur wenn er auf sich warten lässt
@@ -133,7 +137,7 @@ async function auffrischen(zeigen, still = false) {
   }
   catch (e) {
     if (!nochDa()) return;
-    if (e.code === "P0401") { sitzung.setzen(null); kopf(); zeige("v-login"); }
+    if (e.code === "P0401") abgelaufen();
     else if (!zeigen) {
       if (!e.code) return console.error(e);
       if (!still) meldung("Keine Verbindung. Du siehst den letzten Stand.");
@@ -376,7 +380,7 @@ $("f-best").addEventListener("submit", async e => {
     $("g-an").checked = false; $("g-fuer").value = $("g-text").value = ""; $("geschenk").classList.add("hidden");
     ticket(letzte); mailVorschau(letzte, mail); zeige("v-done");
   } catch (x) {
-    if (x.code === "P0401") { sitzung.setzen(null); kopf(); zeige("v-login"); $("e-login").textContent = x.message; }
+    if (x.code === "P0401") abgelaufen();
     else {
       err.textContent = x.code ? x.message : "Die Bestellung konnte nicht übermittelt werden. Versuch es noch einmal.";
       if (!x.code) console.error(x);
@@ -434,7 +438,7 @@ $("f-login").addEventListener("submit", async e => {
   await mitKnopf(e.submitter, async () => {
     const r = await ruf("anmelden", a);
     if (r.fehler) return err.textContent = r.fehler;
-    sitzung.setzen(r); $("f-login").reset();
+    sitzung.setzen({ ...r, merken: !$("fremd").checked }); $("f-login").reset();
     await betreten();
   });
 });
@@ -458,3 +462,4 @@ $("agbZu").onclick = () => $("agb").close();
 
 navigator.serviceWorker?.register("sw.js").catch(() => {});   // nur fürs schnellere Laden, der Shop geht auch ohne
 sitzung.lesen() ? betreten() : (kopf(), zeige("v-login"));
+try { if (sessionStorage.getItem(NEU_AN)) { sessionStorage.removeItem(NEU_AN); if (!sitzung.lesen()) $("e-login").textContent = "Bitte melde dich neu an."; } } catch { /* egal */ }

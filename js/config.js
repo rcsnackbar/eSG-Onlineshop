@@ -7,6 +7,7 @@ export const CONFIG = {
 
   // Formspree-Formular: Mail ans Team bei neuer Bestellung (ohne Namen und Klasse). Leer = aus, war "mvkznoep".
   // Aus wegen Datenschutz: US-Dienst, erfährt die IP-Adresse der Schüler. datenschutz.html passt sich von selbst an.
+  // Zum Einschalten zusätzlich https://formspree.io in index.html oben bei connect-src eintragen. Dort steht auch die Adresse der Datenbank.
   FORMSPREE_ID: "",
 
   // Bestellwert in Cent. In der Datenbank steht derselbe Wert in shop.einstellungen.

@@ -26,11 +26,12 @@ try { gehakt = JSON.parse(localStorage.getItem("rc-snackbar-gehakt")) ?? {}; } c
 const merkeHaken = () => { try { localStorage.setItem("rc-snackbar-gehakt", JSON.stringify(gehakt)); } catch { /* egal */ } };
 const ungehakt = b => { const l = zaehle([b], true); return l.length > 1 ? l.filter(p => !gehakt[b.id]?.includes(p.name)) : []; };
 
+const AKTIV = "rc-snackbar-aktiv", aktiv = () => { const t = Date.now(); try { sessionStorage.setItem(AKTIV, t); } catch { /* privater Modus */ } return t; };
 const schluessel = b => `${b.datum}|${b.pause}`;
 const titel = k => { const [d, p] = k.split("|"); return `${tagName(d)} · ${p}. Pause (${PAUSEN[p].von} Uhr)`; };
 /* einzeln: Snack-Tüten in ihre Artikel zerlegen */
 function zaehle(liste, einzeln = false) {
-  const z = {};
+  const z = Object.create(null);
   for (const b of liste) for (const p of einzeln ? stuecke(b.positionen) : b.positionen) { const e = z[p.id] ??= { name: p.name, menge: 0, cent: 0 }; e.menge += p.menge; e.cent += p.menge * p.cent; }
   return Object.values(z).sort((a, b) => a.name.localeCompare(b.name, "de"));
 }
@@ -135,7 +136,7 @@ const ANSICHT = {
     const offen = Object.keys(g).filter(k => g[k].some(b => OFFEN.includes(b.status))).sort();
     const fertig = Object.keys(g).filter(k => !offen.includes(k)).sort().reverse();
     const box = (k, zu) => `<div class="card pause"><div class="ph2"><span>${esc(titel(k))}</span><span class="akt"><button class="btn klein" data-ab="${k}">${zu ? "Abrechnung ansehen" : k.split("|")[0] > heute ? "Ansehen" : "Ausgabe starten"}</button></span></div>
-      ${zu ? "" : g[k].map(b => bestellung(b, b.status === "neu" ? st(b, "gepackt", "Gepackt", "") : b.status === "gepackt" ? st(b, "neu", "Doch nicht gepackt") : "")).join("")}</div>`;
+      ${zu ? "" : g[k].map(b => bestellung(b, (b.status === "neu" ? st(b, "gepackt", "Gepackt", "") : b.status === "gepackt" ? st(b, "neu", "Doch nicht gepackt") : "") + (OFFEN.includes(b.status) ? `<button class="btn klein ghost" data-storno="${b.id}">Stornieren</button>` : ""))).join("")}</div>`;
     return `<p class="klein-text einl">Zur Pause öffnet sich hier von selbst, was gerade abgeholt wird. Hak jede Abholung ab. Am Ende siehst du, was du in SumUp eintragen musst.</p>` +
       (offen.map(k => box(k)).join("") || `<div class="card"><h2>Keine offenen Bestellungen</h2><p class="klein-text">Sobald etwas bestellt ist, steht es hier nach Pausen sortiert.</p></div>`) +
       (fertig.length ? `<h2 style="font-size:1.1rem;color:var(--navy)">Erledigt</h2>${fertig.map(k => box(k, true)).join("")}` : "") +
@@ -244,7 +245,7 @@ function aenderung(v) {
   return [
     "cent" in n && auf("Preis", eur(a.cent), eur(n.cent)), "name" in n && auf("Name", a.name, n.name), "kategorie" in n && auf("Kategorie", a.kategorie, n.kategorie),
     "aktion" in n && (n.aktion ? "Aktion gestartet" : "Aktion beendet"), "aktion_cent" in n && auf("Aktionspreis", geld(a.aktion_cent), geld(n.aktion_cent)),
-    "ab" in n && auf("Erhältlich ab", a.ab ? datumVoll(a.ab) : "sofort", n.ab ? datumVoll(n.ab) : "sofort"), "bild" in a && "Foto geändert", "inhalt" in n && auf("Inhalt", a.inhalt.map(name).join(", "), n.inhalt.map(name).join(", ")), "angaben" in n && "Allergene geändert",
+    "ab" in n && auf("Erhältlich ab", a.ab ? datumVoll(a.ab) : "sofort", n.ab ? datumVoll(n.ab) : "sofort"), "bild" in a && "Foto geändert", "inhalt" in n && auf("Inhalt", (a.inhalt ?? []).map(name).join(", "), (n.inhalt ?? []).map(name).join(", ")), "angaben" in n && "Allergene geändert",
   ].filter(Boolean).join("<br>");
 }
 function laufend() {
@@ -448,6 +449,7 @@ $("main").addEventListener("click", async e => {
     const b = best.find(x => x.id === d.id); if (b.status === d.st) return;
     setzeStatus([b], d.st); await klappeWeg(t.closest(".best")); nurListen();
   }
+  else if (d.storno) { const b = best.find(x => x.id === d.storno); if (await frage(`Bestellung von ${b.name} (${b.klasse}) stornieren? Das geht nicht rückgängig. Der Platz in der Pause wird wieder frei.`, "Stornieren")) aktion(t, () => ruf("status", { p_id: b.id, p_status: "storniert" }), "Storniert."); }
   else if (d.ab) { merkePause({ k: d.ab, beendet: !best.some(b => schluessel(b) === d.ab && OFFEN.includes(b.status)) }); zeichne(); scrollTo(0, 0); }
   else if (t.id === "ende") { merkePause({ ...pause, beendet: true }); zeichne(); scrollTo(0, 0); }
   else if (t.id === "weiter") { merkePause({ ...pause, beendet: false }); zeichne(); }
@@ -560,7 +562,7 @@ $("main").addEventListener("submit", e => {
       const { geraet: neu, ...r } = await ruf("team_anmelden", { p_name: v("tn"), p_code: v("tc"), p_merken: $("tm").checked, ...(geraet[wer] ? { p_geraet: geraet[wer] } : {}) });
       if (r.fehler) return fehler("e-login", r.fehler);
       if (neu) merk.setzen("geraet", { ...geraet, [wer]: neu });   // eigenes Gerät: hier greift die Grenze für Fehlversuche nicht
-      sitzung.setzen(r); location.reload();
+      sitzung.setzen(r); aktiv(); location.reload();
     });
   }
 });
@@ -579,10 +581,13 @@ $("hilfeZu").onclick = () => $("hilfe").close();
 /* ---------- Start ---------- */
 kopf();
 // Fremdes Gerät: nach 30 Minuten ohne Tippen oder Klicken abmelden, auch wenn der Laptop dazwischen zugeklappt war
-if (ich?.merken === false) {
-  let zuletzt = Date.now();
-  const wach = () => { if (Date.now() - zuletzt > 18e5) abmelden(); };
-  for (const x of ["pointerdown", "keydown", "wheel"]) addEventListener(x, () => { wach(); zuletzt = Date.now(); }, { passive: true, capture: true });
+// Die Uhrzeit liegt im Tab, damit Neuladen oder „Tab wieder öffnen“ eine abgelaufene Anmeldung nicht verlängert
+let zuletzt = 0;
+try { zuletzt = +sessionStorage.getItem(AKTIV); } catch { /* privater Modus */ }
+const abgelaufen = () => ich?.merken === false && Date.now() - zuletzt > 18e5;
+if (ich?.merken === false && !abgelaufen()) {
+  const wach = () => { if (abgelaufen()) abmelden(); };
+  for (const x of ["pointerdown", "keydown", "wheel"]) addEventListener(x, () => { if (abgelaufen()) return abmelden(); zuletzt = aktiv(); }, { passive: true, capture: true });
   document.addEventListener("visibilitychange", wach); setInterval(wach, 30000);
 }
 function login(text = "") {
@@ -623,4 +628,4 @@ async function los() {
     try { await laden(++mal % 6 > 0); nurListen(); } catch { $("stand").textContent = "Keine Verbindung, versuche es weiter …"; }
   }, 20000);
 }
-los();
+abgelaufen() ? abmelden() : los();
