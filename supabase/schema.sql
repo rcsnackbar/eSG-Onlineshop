@@ -470,6 +470,8 @@ begin
   perform pg_advisory_xact_lock(hashtext('shop.pause'), (p_datum - date '2000-01-01') * 10 + p_pause);
   if shop.frei(p_datum, p_pause) = 0 then
     raise exception 'Diese Pause ist inzwischen voll. Bitte wähle eine andere.' using errcode = 'P0409'; end if;
+  -- Auch wieder stornierte zählen, sonst ließe sich die Datenbank mit Bestellen und Stornieren füllen
+  if not shop.versuch('bestellen', '', 60) then raise exception 'Gerade kommen sehr viele Anfragen von diesem Anschluss. Bitte versuch es in 10 Minuten noch einmal.'; end if;
   insert into shop.bestellungen (id, sitzung_id, name, klasse, datum, pause, schluss, positionen, summe_cent, geschenk)
   values (p_id, r.id, r.name, r.klasse, p_datum, p_pause, fenster.schluss, pos, s, p_geschenk)
   returning * into b;
@@ -504,6 +506,10 @@ begin
   if length(t) not between 2 and 60 then raise exception 'Bitte schreib in höchstens 60 Zeichen, was du dir wünschst.'; end if;
   if (select count(*) from shop.wuensche where von = ich and not frei) >= 3 then
     raise exception 'Du hast schon 3 Wünsche eingereicht. Warte, bis das Team sie angesehen hat.'; end if;
+  -- Namen sind frei erfindbar, deshalb zusätzlich eine Grenze je Anschluss und insgesamt
+  if not shop.versuch('wunsch', '', 30) then raise exception 'Gerade kommen sehr viele Anfragen von diesem Anschluss. Bitte versuch es in 10 Minuten noch einmal.'; end if;
+  if (select count(*) from shop.wuensche where not frei) >= 100 then
+    raise exception 'Es warten schon sehr viele Wünsche auf das Team. Versuch es bitte später noch einmal.'; end if;
   insert into shop.wuensche (text, von, sitzung_id) values (t, ich, r.id) on conflict do nothing returning id into i;
   if i is null then raise exception 'Diesen Wunsch gibt es schon.'; end if;
   insert into shop.stimmen (wunsch, wer) values (i, ich);
@@ -513,6 +519,7 @@ create function public.shop_stimme(p_token text, p_id uuid, p_an boolean) return
 language plpgsql volatile security definer set search_path = '' as $$
 declare ich bytea := shop.wer(shop.gast(p_token));
 begin
+  if not shop.versuch('stimme', p_id::text, 60) then raise exception 'Gerade kommen sehr viele Anfragen von diesem Anschluss. Bitte versuch es in 10 Minuten noch einmal.'; end if;
   if p_an then insert into shop.stimmen (wunsch, wer) select id, ich from shop.wuensche where id = p_id and frei on conflict do nothing;
   else delete from shop.stimmen where wunsch = p_id and wer = ich; end if;
 end $$;

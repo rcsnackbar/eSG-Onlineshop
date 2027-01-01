@@ -359,6 +359,23 @@ test("Datenbank", { skip }, async t => {
     for (let i = 0; i < 3; i++) assert.ok(von("6.6.6.6", "anmelden", "Klara Klasse", "5a").token);
     sql("update shop.versuche set anzahl = 400"); assert.match(von("6.6.6.6", "anmelden", "Klara Klasse", "5a").fehler, /sehr viele/);
   });
+  await t.test("Mit erfundenen Namen lassen sich Wünsche, Stimmen und Bestellungen nicht massenhaft anlegen", () => {
+    const viele = (ip, f, ...a) => sql(`set request.headers = '{"cf-connecting-ip":"${ip}"}'; set role anon; select public.shop_${f}(${a.map(wert).join(",")})`);
+    const s = Array.from({ length: 11 }, (_, i) => ruf("anmelden", "Erfunden " + "abcdefghijk"[i], "5a").token);
+    for (let i = 0; i < 30; i++) viele("8.8.8.1", "wunsch", s[i / 3 | 0], "Unsinn " + i);
+    scheitert(() => viele("8.8.8.1", "wunsch", s[10], "Unsinn 30"), /sehr viele Anfragen/);
+    viele("8.8.8.2", "wunsch", s[10], "Echter Wunsch");   // anderer Anschluss geht weiter
+    sql("insert into shop.wuensche (text) select 'Flut ' || g from generate_series(1, 100) g");
+    scheitert(() => viele("8.8.8.3", "wunsch", ruf("anmelden", "Noch Jemand", "5a").token, "Zu viel"), /sehr viele Wünsche/);
+    const w = sql("update shop.wuensche set frei = true where text = 'Echter Wunsch' returning id").split("\n")[0];
+    for (let i = 0; i < 60; i++) viele("8.8.8.1", "stimme", s[0], w, i % 2 === 0);
+    scheitert(() => viele("8.8.8.1", "stimme", s[1], w, true), /sehr viele Anfragen/);
+    ruf("grenze", admin, 50);
+    const neu = () => viele("8.8.8.4", "bestellen", s[0], uuid(), pos, z.datum, z.pause, 2 * artikel("mm-peanut").cent);
+    for (let i = 0; i < 60; i++) { neu(); sql("update shop.bestellungen set status = 'storniert' where name = 'Erfunden a'"); }
+    scheitert(neu, /sehr viele Anfragen/);
+    sql("delete from shop.bestellungen where name like 'Erfunden%'; delete from shop.wuensche where text like 'Unsinn%' or text like 'Flut%' or text = 'Echter Wunsch'");
+  });
   await t.test("Sicherung: ohne Namen und Codes, lässt sich in eine leere Datenbank zurückspielen", () => {
     const o = ruf("anmelden", "Udo Unverkennbar", "10b").token;
     const b = ruf("bestellen", o, uuid(), pos, z.datum, z.pause, 2 * artikel("mm-peanut").cent); ruf("status", admin, b.id, "abgeholt");
