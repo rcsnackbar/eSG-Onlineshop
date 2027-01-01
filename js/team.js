@@ -4,7 +4,7 @@ import { CONFIG, TESTBETRIEB } from "./config.js";
 import { jetztLokal, KALENDER_BIS, PAUSEN, plusTage } from "./kalender.js";
 import { ALLERGENE, KATEGORIEN, stuecke } from "./sortiment.js";
 import { alsCsv, auswertungHtml, beginn, beispielZeilen, ende, ZEITRAEUME } from "./auswertung.js";
-import { ruf, sitzung } from "./daten.js";
+import { merk, ruf, sitzung } from "./daten.js";
 import { bilderWarten, PLATZ, wennsDauert } from "./laden.js";
 import { $, abmelden, artikel, ersterBesuch, da, datumKurz, datumVoll, esc, eur, frage, frei, gruppiere, klein, kopf, meldung, mitKnopf, nacheinander, ohneDoppelte, tagName, verknuepfe, zeitpunkt, zeitraum } from "./ui.js";
 
@@ -225,8 +225,16 @@ const ANSICHT = {
         <form id="f-pers" novalidate><label for="pn">Name</label><input id="pn" maxlength="60" autocomplete="off"><button class="btn">Hinzufügen und Code erzeugen</button><p class="fehler" id="e-pers" role="alert"></p></form></div>
       <div class="card"><h2>Team</h2>${personen.map(p => `<div class="pz" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(p.name)}</b>${p.ich ? ' <span class="st">Du</span>' : ""}</div>
         ${p.ich ? "<span>Admin</span>" : `<div class="akt"><select data-rolle="${p.id}" aria-label="Rolle von ${esc(p.name)}">${ROLLEN.map(([r, t]) => `<option value="${r}" ${r === p.rolle ? "selected" : ""}>${t}</option>`).join("")}</select>
-          <button class="btn klein ghost" data-neu="${p.id}">Neuer Code</button><button class="btn klein ghost" data-pweg="${p.id}">Entfernen</button></div>`}</div>`).join("")}</div>`;
+          <button class="btn klein ghost" data-neu="${p.id}">Neuer Code</button><button class="btn klein ghost" data-pweg="${p.id}">Entfernen</button></div>`}</div>`).join("")}</div>
+      <div class="card"><h2>Sicherung</h2><p class="klein-text" style="margin-bottom:14px">Falls die Datenbank einmal kaputtgeht: Artikel, Preise, freie Tage und Verkäufe als Datei. Ohne Namen und Klassen, offene Bestellungen sind nicht dabei. Am besten einmal im Monat herunterladen und schulintern ablegen.</p>
+        <p style="margin-bottom:14px">Zuletzt gesichert: <b>${start.gesichert_am ? datumVoll(start.gesichert_am) : "noch nie"}</b></p>
+        <button class="btn" id="si-lad">Sicherung herunterladen</button></div>`;
   },
+};
+const alsDatei = (inhalt, type, name) => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([inhalt], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 /* Eine Änderung in Worten */
 function aenderung(v) {
@@ -467,10 +475,9 @@ $("main").addEventListener("click", async e => {
   else if (t.id === "a-bsp") { beispiel = true; zeichne(); }
   else if (t.id === "a-echt") { beispiel = false; zeichne(); }
   else if (t.id === "a-csv") {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["\ufeff" + alsCsv(zeilen)], { type: "text/csv" })); a.download = `Auswertung-${zeitraumWahl === "monat" ? beginn("monat", jetztLokal().slice(0, 10)).slice(0, 7) : jetztLokal().slice(0, 10)}.csv`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    alsDatei("\ufeff" + alsCsv(zeilen), "text/csv", `Auswertung-${zeitraumWahl === "monat" ? beginn("monat", jetztLokal().slice(0, 10)).slice(0, 7) : jetztLokal().slice(0, 10)}.csv`);
   }
+  else if (t.id === "si-lad") aktion(t, async () => alsDatei(JSON.stringify(await ruf("sicherung")), "application/json", `Snackbar-Sicherung-${jetztLokal().slice(0, 10)}.json`), "Heruntergeladen.");
   else if (d.szu) aktion(t, () => ruf("schliessung_loeschen", { p_id: d.szu }), "Entfernt.");
   else if (d.neu) { const p = person(d.neu); if (await frage(`Neuen Code für ${p.name} erzeugen? Der alte gilt dann nicht mehr.`, "Neuen Code erzeugen")) aktion(t, async () => { neueCodes = [{ ...p, code: await ruf("code_neu", { p_id: p.id }) }, ...neueCodes]; }).then(() => scrollTo(0, 0)); }
   else if (d.pweg) { if (await frage(`${person(d.pweg).name} entfernen?`, "Entfernen")) aktion(t, () => ruf("person_loeschen", { p_id: d.pweg }), "Entfernt."); }
@@ -549,8 +556,10 @@ $("main").addEventListener("submit", e => {
     if (!v("tn") || !v("tc")) return fehler("e-login", "Bitte gib Name und Code ein.");
     fehler("e-login", "");
     mitKnopf(e.submitter, async () => {
-      const r = await ruf("team_anmelden", { p_name: v("tn"), p_code: v("tc"), p_merken: $("tm").checked });
+      const wer = v("tn").toLowerCase().replace(/\s+/g, " "), geraet = merk.lesen("geraet") ?? {};
+      const { geraet: neu, ...r } = await ruf("team_anmelden", { p_name: v("tn"), p_code: v("tc"), p_merken: $("tm").checked, ...(geraet[wer] ? { p_geraet: geraet[wer] } : {}) });
       if (r.fehler) return fehler("e-login", r.fehler);
+      if (neu) merk.setzen("geraet", { ...geraet, [wer]: neu });   // eigenes Gerät: hier greift die Grenze für Fehlversuche nicht
       sitzung.setzen(r); location.reload();
     });
   }

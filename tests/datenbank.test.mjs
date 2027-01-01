@@ -15,9 +15,10 @@ const scheitert = (fn, muster) => assert.throws(fn, e => { assert.match(String(e
 const uuid = () => crypto.randomUUID();
 
 test("Datenbank", { skip }, async t => {
-  sql(`drop schema if exists shop cascade; do $$ declare f regprocedure; begin
+  const leeren = () => sql(`drop schema if exists shop cascade; do $$ declare f regprocedure; begin
     for f in select p.oid::regprocedure from pg_proc p where proname like 'shop\\_%' loop execute 'drop function '||f; end loop;
     if not exists (select 1 from pg_roles where rolname='anon') then create role anon; create role authenticated; end if; end $$`);
+  leeren();
   roh("-1", "-f", "supabase/schema.sql", "-f", "supabase/seed.sql");
   const code = sql("select shop.admin_anlegen('Ada Admin')");
   const admin = ruf("team_anmelden", " ada  ADMIN", code).token;
@@ -282,5 +283,64 @@ test("Datenbank", { skip }, async t => {
     const c = ruf("code_neu", admin, id("Tim Team"));
     assert.ok(ruf("team_anmelden", "Tim Team", c).token); assert.match(ruf("team_anmelden", "Tim Team", timCode).fehler, /stimmen nicht/);
     scheitert(() => ruf("team", sTim), /neu an/); scheitert(() => ruf("team", lang.token), /neu an/);
+  });
+  // Wie über das Internet: mit der Adresse, die Supabase mitgibt
+  const von = (ip, f, ...a) => JSON.parse(sql(`set request.headers = '${JSON.stringify({ "cf-connecting-ip": ip, "x-forwarded-for": "9.9.9." + Math.floor(Math.random() * 250) })}'; set role anon; select public.shop_${f}(${a.map(wert).join(",")})`));
+  await t.test("Angriff: fremde Bestellung sehen, stornieren oder übernehmen", () => {
+    ruf("grenze", admin, 50);
+    const opfer = ruf("anmelden", "Olga Opfer", "8a").token, dieb = ruf("anmelden", "Dora Dieb", "8a").token, doppel = ruf("anmelden", "Olga Opfer", "8a").token;
+    const b = ruf("bestellen", opfer, uuid(), pos, z.datum, z.pause, 2 * artikel("mm-peanut").cent);
+    for (const s of [dieb, doppel]) {   // auch mit gleichem Namen auf einem anderen Gerät
+      assert.doesNotMatch(JSON.stringify(ruf("meine", s)), new RegExp(b.id));
+      scheitert(() => ruf("bestellen", s, b.id, pos, z.datum, z.pause, 2 * artikel("mm-peanut").cent), /Ungültige Bestellung/);
+      try { ruf("stornieren", s, b.id); } catch { /* abgelehnt */ }
+      assert.equal(sql(`select status from shop.bestellungen where id = '${b.id}'`), "neu");
+    }
+    scheitert(() => ruf("status", dieb, b.id, "abgeholt"), /neu an/);
+  });
+  await t.test("Angriff: jede Teamfunktion mit Schüler-Token, ohne Token und mit SQL im Token", () => {
+    const s = ruf("anmelden", "Hans Hacker", "8a").token, offen = ["start", "anmelden", "team_anmelden", "abmelden", "bestellen", "stornieren", "meine", "wunsch", "wuensche", "stimme"];
+    const alle = sql("select proname||' '||(pronargs - 1) from pg_proc p join pg_namespace n on n.oid = pronamespace where nspname = 'public' and proname like 'shop\\_%'").split("\n").map(x => x.slice(5).split(" ")).filter(([f]) => !offen.includes(f));
+    assert.ok(alle.length > 20);
+    for (const [f, n] of alle) for (const token of [s, "", null, "' or 1=1 --"]) scheitert(() => ruf(f, token, ...Array(+n).fill(null)), /neu an/);
+    const tina = ruf("team_anmelden", "Tina Team", ruf("person_anlegen", admin, "Tina Team")).token, i = id("Tina Team");
+    for (const [f, ...a] of [["auswertung", "2020-01-01"], ["personen"], ["sicherung"], ["person_anlegen", "X Y"], ["code_neu", i], ["rolle", i, "admin"], ["person_loeschen", i], ["schliessung_loeschen", uuid()], ["schliessung_anlegen", "2027-02-01", "2027-02-01", "X", null]])
+      scheitert(() => ruf(f, tina, ...a), /Berechtigung/);
+  });
+  await t.test("Anmeldeversuche: nach 10 falschen Codes Pause, andere Anschlüsse und bekannte Geräte nicht betroffen", () => {
+    const c = ruf("person_anlegen", admin, "Rosa Rate"), lang = von("2.2.2.2", "team_anmelden", "Rosa Rate", c, true);
+    assert.match(lang.geraet, /^[0-9a-f]{64}$/); assert.equal(von("2.2.2.2", "team_anmelden", "Rosa Rate", c, false).geraet, null);
+    for (let i = 0; i < 12; i++) assert.ok(von("3.3.3.3", "team_anmelden", "Rosa Rate", c).token);   // richtige zählen nicht
+    for (let i = 0; i < 10; i++) assert.match(von("3.3.3.3", "team_anmelden", i % 2 ? "Rosa Rate" : " rosa  RATE", "falsch").fehler, /stimmen nicht/);
+    assert.match(von("3.3.3.3", "team_anmelden", "Rosa Rate", c).fehler, /Zu viele/);
+    assert.match(von("3.3.3.3", "team_anmelden", "Rosa Rate", c, true, "0".repeat(64)).fehler, /Zu viele/);
+    assert.ok(von("3.3.3.3", "team_anmelden", "Rosa Rate", c, true, lang.geraet).token);
+    assert.ok(von("4.4.4.4", "team_anmelden", "Rosa Rate", c).token);
+    for (let i = 0; i < 10; i++) von(`2001:db8:1:2::${i + 1}`, "team_anmelden", "Rosa Rate", "falsch");
+    assert.match(von("2001:db8:1:2::ff", "team_anmelden", "Rosa Rate", c).fehler, /Zu viele/);
+    for (let i = 0; i < 40; i++) von("5.5.5.5", "team_anmelden", `Name ${i}`, "falsch");
+    assert.match(von("5.5.5.5", "team_anmelden", "Rosa Rate", c).fehler, /Zu viele/);
+    assert.equal(sql("select count(*) from shop.versuche v where v::text like '%3.3.3.3%'"), "0");
+    sql("update shop.versuche set abschnitt = abschnitt - interval '10 minutes'"); assert.ok(von("3.3.3.3", "team_anmelden", "Rosa Rate", c).token);
+    sql("update shop.versuche set abschnitt = abschnitt - interval '2 hours'; select shop.aufraeumen()"); assert.equal(sql("select count(*) from shop.versuche"), "0");
+    ruf("code_neu", admin, id("Rosa Rate")); assert.ok(von("3.3.3.3", "team_anmelden", "Rosa Rate", c, true, lang.geraet).fehler);
+    for (let i = 0; i < 3; i++) assert.ok(von("6.6.6.6", "anmelden", "Klara Klasse", "5a").token);
+    sql("update shop.versuche set anzahl = 400"); assert.match(von("6.6.6.6", "anmelden", "Klara Klasse", "5a").fehler, /sehr viele/);
+  });
+  await t.test("Sicherung: ohne Namen und Codes, lässt sich in eine leere Datenbank zurückspielen", () => {
+    const o = ruf("anmelden", "Udo Unverkennbar", "10b").token;
+    const b = ruf("bestellen", o, uuid(), pos, z.datum, z.pause, 2 * artikel("mm-peanut").cent); ruf("status", admin, b.id, "abgeholt");
+    ruf("grenze", admin, 7); ruf("tipp", admin, "mm-peanut", 1, "Test", "2029-01-01"); ruf("schliessung_anlegen", admin, "2029-03-01", "2029-03-02", "Eigener Tag", null);
+    const s = ruf("sicherung", admin), text = JSON.stringify(s);
+    assert.doesNotMatch(text, /Unverkennbar|"(name|klasse)":"10b"|"klasse":"."|code_hash|geheim|token|\$2a\$/); assert.ok(s.bestellungen.some(x => x.id === b.id));
+    assert.equal(ruf("team_start", admin).gesichert_am, jetztLokal().slice(0, 10)); assert.equal("gesichert_am" in ruf("start"), false);
+    const vorher = [ruf("start"), ruf("auswertung", admin, "2020-01-01")];
+    leeren(); roh("-1", "-f", "supabase/schema.sql");   // Totalverlust, neue leere Datenbank
+    assert.match(sql(`select shop.einspielen(${wert(s)})`), /^Eingespielt/);
+    const neu = ruf("team_anmelden", "Neu Admin", sql("select shop.admin_anlegen('Neu Admin')")).token;
+    assert.deepEqual([ruf("start"), ruf("auswertung", neu, "2020-01-01")], vorher);
+    assert.deepEqual({ ...ruf("sicherung", neu), stand: "" }, { ...s, stand: "", einstellungen: { ...s.einstellungen, gesichert_am: jetztLokal().slice(0, 10) } });
+    sql(`select shop.einspielen(${wert(s)})`); assert.equal(ruf("auswertung", neu, "2020-01-01").length, vorher[1].length);   // zweimal schadet nicht
+    scheitert(() => sql(`set role anon; select shop.einspielen('{}')`), /permission denied/); scheitert(() => sql("select shop.einspielen('{}')"), /keine Sicherung/);
   });
 });

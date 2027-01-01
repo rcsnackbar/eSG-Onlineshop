@@ -103,7 +103,7 @@ function startdaten(d, intern) {
   const tag = heute(), fenster = abholfenster(jetztLokal(), d.schliessungen);
   return {
     produkte: d.produkte.map(p => ({ ...p, cent: preis(d, p), normal: statt(d, p), basis: p.cent, bestand: intern || p.bestand <= 3 ? p.bestand : null })),
-    pause: pausiert(d), tipp: tipp(d), ...(intern ? { max_pause: grenze(d) } : {}),
+    pause: pausiert(d), tipp: tipp(d), ...(intern ? { max_pause: grenze(d), gesichert_am: d.gesichert_am } : {}),
     fenster: { ...fenster, zeiten: fenster.zeiten.map(z => ({ ...z, voll: frei(d, z) === 0 })) },
     schliessungen: d.schliessungen.filter(s => s.bis >= tag && s.von <= plusTage(tag, 366)).sort((a, b) => a.von.localeCompare(b.von)),
   };
@@ -200,6 +200,10 @@ const FUNKTIONEN = {
     b.status = a.p_status;
   },
   pause(d, a) { person(d, a.p_token, TEAM); d.pause = a.p_an ? { text: a.p_text.trim(), bis: a.p_bis } : null; },
+  sicherung(d, a) {
+    person(d, a.p_token, ADMIN); d.gesichert_am = heute();
+    return { art: "rc-snackbar-sicherung", testbetrieb: true, stand: jetztLokal(), produkte: d.produkte };
+  },
   grenze(d, a) { person(d, a.p_token, TEAM); d.max_pause = a.p_max; },
   bestand(d, a) {
     person(d, a.p_token, TEAM);
