@@ -86,8 +86,9 @@ export function kopf() {
   $("test").classList.toggle("hidden", !TESTBETRIEB);
 }
 export async function abmelden() {
-  await ruf("abmelden").catch(() => {});
-  sitzung.setzen(null);
+  const p_token = sitzung.lesen()?.token ?? "";
+  sitzung.setzen(null);   // zuerst hier weg, falls der Tab bei langsamem WLAN gleich zugeht
+  await ruf("abmelden", { p_token }).catch(() => {});
   try { localStorage.removeItem(ERKLAERT + (document.documentElement.dataset.bereich === "team" ? "team" : "shop")); } catch { /* privater Modus */ }
   location.reload();
 }

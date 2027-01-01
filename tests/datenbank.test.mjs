@@ -355,6 +355,7 @@ test("Datenbank", { skip }, async t => {
     sql("update shop.versuche set abschnitt = abschnitt - interval '10 minutes'"); assert.ok(von("3.3.3.3", "team_anmelden", "Rosa Rate", c).token);
     sql("update shop.versuche set abschnitt = abschnitt - interval '2 hours'; select shop.aufraeumen()"); assert.equal(sql("select count(*) from shop.versuche"), "0");
     ruf("code_neu", admin, id("Rosa Rate")); assert.ok(von("3.3.3.3", "team_anmelden", "Rosa Rate", c, true, lang.geraet).fehler);
+    for (let i = 0; i < 10; i++) von("", "team_anmelden", "Ohne Adresse", "falsch"); assert.match(von("", "team_anmelden", "Ohne Adresse", "falsch").fehler, /Zu viele/);
     for (let i = 0; i < 3; i++) assert.ok(von("6.6.6.6", "anmelden", "Klara Klasse", "5a").token);
     sql("update shop.versuche set anzahl = 400"); assert.match(von("6.6.6.6", "anmelden", "Klara Klasse", "5a").fehler, /sehr viele/);
   });

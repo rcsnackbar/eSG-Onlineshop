@@ -154,4 +154,35 @@ begin
       from shop.bestellungen x where status in ('abgeholt','nicht_abgeholt')));
 end $$;
 
+create or replace function shop.versuch(p_art text, p_name text, p_max int, p_zahl int default 1) returns boolean
+language plpgsql volatile set search_path = '' as $$
+declare kopf jsonb := nullif(current_setting('request.headers', true), '')::jsonb; ip inet := nullif(kopf->>'cf-connecting-ip', '')::inet; n int;
+begin
+  if kopf is null then return true; end if;   -- Aufruf direkt in der Datenbank. Fehlt nur die Adresse, zählen alle zusammen
+  if family(ip) = 6 then ip := network(set_masklen(ip, 64)); end if;
+  insert into shop.versuche as v values (
+    extensions.hmac(convert_to(concat_ws('|', p_art, lower(p_name), ip), 'UTF8'), (select geheim from shop.einstellungen), 'sha256'),
+    date_bin('10 minutes', now(), 'epoch'), p_zahl)
+  on conflict (schluessel, abschnitt) do update set anzahl = v.anzahl + p_zahl returning anzahl into n;
+  return n <= p_max;
+end $$;
+
+create or replace function public.shop_team_anmelden(p_name text, p_code text, p_merken boolean default false, p_geraet text default null) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare r shop.personen; c text := shop.code_rein(p_code); n text := left(coalesce(lower(regexp_replace(trim(p_name), '\s+', ' ', 'g')), ''), 60); g text; frei boolean;
+begin
+  select * into r from shop.personen where lower(name) = n for share;   -- wartet, falls gerade ein neuer Code entsteht
+  g := encode(sha256(convert_to('geraet|' || r.code_hash, 'UTF8')), 'hex');
+  frei := coalesce(g = p_geraet, false);
+  if not frei and (not shop.versuch('team', n, 10) or not shop.versuch('team-alle', '', 40)) then
+    return jsonb_build_object('fehler', 'Zu viele Versuche. Warte 10 Minuten und versuch es dann noch einmal.'); end if;
+  -- Auch bei unbekanntem Namen rechnen, damit die Antwortzeit nicht verrät, welche Namen es gibt
+  if extensions.crypt(c, coalesce(r.code_hash, extensions.gen_salt('bf', 10))) is distinct from r.code_hash then
+    return jsonb_build_object('fehler', 'Name oder Code stimmen nicht.'); end if;
+  if not frei then perform shop.versuch('team', n, 0, -1), shop.versuch('team-alle', '', 0, -1); end if;   -- richtig: zählt nicht
+  return jsonb_build_object('name', r.name, 'rolle', r.rolle, 'merken', coalesce(p_merken, false),
+    'geraet', case when p_merken then g end,
+    'token', shop.neue_sitzung(r.id, null, null, case when p_merken then interval '7 days' else interval '8 hours' end));
+end $$;
+
 commit;

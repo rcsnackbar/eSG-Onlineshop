@@ -37,7 +37,7 @@ async function datenbank(name, args) {
       headers: { "Content-Type": "application/json", apikey: CONFIG.SUPABASE_KEY },
       body: JSON.stringify(args),
       signal: AbortSignal.timeout(15000),
-      keepalive: name === "status" || name === "stimme",   // kommt auch an, wenn die Seite gleich danach zugeht
+      keepalive: ["status", "stimme", "abmelden"].includes(name),   // kommt auch an, wenn die Seite gleich danach zugeht
     });
   } catch {
     throw new Fehler("Keine Verbindung. Prüfe dein Internet und versuch es noch einmal.", "netz");

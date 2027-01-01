@@ -322,12 +322,12 @@ $$;
 -- ---------- Funktionen für den Shop ----------
 
 -- Zählt einen Versuch und sagt, ob er noch erlaubt ist. p_name leer = alle Versuche dieses Anschlusses zusammen.
--- cf-connecting-ip setzt Supabase selbst, der Absender kann sie nicht fälschen. Bei IPv6 zählt der ganze Anschluss (/64).
+-- cf-connecting-ip setzt Supabase selbst, Anfragen mit eigenem Wert lehnt es ab (403, geprüft am 01.01.2027). Bei IPv6 zählt der ganze Anschluss (/64).
 create function shop.versuch(p_art text, p_name text, p_max int, p_zahl int default 1) returns boolean
 language plpgsql volatile set search_path = '' as $$
-declare ip inet := nullif(nullif(current_setting('request.headers', true), '')::jsonb->>'cf-connecting-ip', '')::inet; n int;
+declare kopf jsonb := nullif(current_setting('request.headers', true), '')::jsonb; ip inet := nullif(kopf->>'cf-connecting-ip', '')::inet; n int;
 begin
-  if ip is null then return true; end if;   -- Aufruf direkt in der Datenbank
+  if kopf is null then return true; end if;   -- Aufruf direkt in der Datenbank. Fehlt nur die Adresse, zählen alle zusammen
   if family(ip) = 6 then ip := network(set_masklen(ip, 64)); end if;
   insert into shop.versuche as v values (
     extensions.hmac(convert_to(concat_ws('|', p_art, lower(p_name), ip), 'UTF8'), (select geheim from shop.einstellungen), 'sha256'),
@@ -393,7 +393,7 @@ create function public.shop_team_anmelden(p_name text, p_code text, p_merken boo
 language plpgsql volatile security definer set search_path = '' as $$
 declare r shop.personen; c text := shop.code_rein(p_code); n text := left(coalesce(lower(regexp_replace(trim(p_name), '\s+', ' ', 'g')), ''), 60); g text; frei boolean;
 begin
-  select * into r from shop.personen where lower(name) = n;
+  select * into r from shop.personen where lower(name) = n for share;   -- wartet, falls gerade ein neuer Code entsteht
   g := encode(sha256(convert_to('geraet|' || r.code_hash, 'UTF8')), 'hex');
   frei := coalesce(g = p_geraet, false);
   if not frei and (not shop.versuch('team', n, 10) or not shop.versuch('team-alle', '', 40)) then
